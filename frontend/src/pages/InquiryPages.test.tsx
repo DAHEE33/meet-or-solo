@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { MemoryRouter } from 'react-router-dom';
 import { describe, expect, it } from 'vitest';
-import MyInquiriesPage from './MyInquiriesPage';
+import MyInquiriesPage, { appendInquiries } from './MyInquiriesPage';
 import InquiryNewPage, {
   inquiryCreateErrorMessage,
   resolveInitialCategory,
@@ -16,6 +16,7 @@ import {
   inquiryCategoryLabel,
   inquiryStatusClass,
   inquiryStatusLabel,
+  type InquiryListItem,
 } from '../api/inquiries';
 import { ApiClientError } from '../api/apiClient';
 
@@ -31,6 +32,13 @@ describe('MyInquiriesPage', () => {
     expect(html).toContain('/mypage/inquiries/new');
     expect(html).toContain('문의를 불러오는 중이에요');
     expect(html).toContain('aria-busy="true"');
+  });
+
+  it('다음 페이지를 이어 붙이고 겹친 문의는 한 번만 남긴다', () => {
+    const item = (inquiryId: number) => ({ inquiryId }) as InquiryListItem;
+    expect(
+      appendInquiries([item(3), item(2)], [item(2), item(1)]).map((i) => i.inquiryId),
+    ).toEqual([3, 2, 1]);
   });
 });
 

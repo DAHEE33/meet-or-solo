@@ -347,7 +347,7 @@ GET /api/spots?page=&size=&keyword=&contentTypeId=&sigunguCode=&sort=
 
 | 값 | 정렬 키 | 비고 |
 | --- | --- | --- |
-| `TITLE_ASC` (기본) | `title ASC, id ASC` | **현재 동작과 동일** — 정렬을 안 고른 사용자의 화면이 바뀌지 않음 |
+| `TITLE_ASC` (기본) | 한글로 시작하는 이름 먼저, `title COLLATE "C" ASC, id ASC` | DB 기본 정렬(`en_US.utf8`)은 한글이 가나다순이 되지 않아 `COLLATE "C"`를 쓴다 |
 | `RECENTLY_ADDED` | `created_at DESC, id DESC` | 새로 동기화된 장소 발견 |
 
 `ExploreListPage.tsx:181-184`의 장식용 `<span>` **"가까운 순"은 제거**합니다. 거리 정렬을 제공하지

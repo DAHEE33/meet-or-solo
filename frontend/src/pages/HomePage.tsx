@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { MapPin } from 'lucide-react';
+import { MapPin, RotateCw } from 'lucide-react';
 import type { Festival, TourSpot } from '../types';
 import type { MemberProfile } from '../api/memberProfile';
 import { memberProfileApi } from '../api/memberProfile';
@@ -40,36 +40,36 @@ export default function HomePage() {
   const [heroDistanceMeters, setHeroDistanceMeters] = useState<number | null>(null);
   const [heroRegionName, setHeroRegionName] = useState<string | null>(null);
   const [upcomingFestivals, setUpcomingFestivals] = useState<Festival[]>([]);
+  // 조회 실패를 "축제가 없음"과 구분해 보여주기 위한 값이다.
+  const [festivalsFailed, setFestivalsFailed] = useState(false);
+  const [festivalsReloadKey, setFestivalsReloadKey] = useState(0);
+  // 체크인·GPS·목록이 각각 따로 도착하므로, 늦게 온 결과가 더 확실한 근거를 덮어쓰지 않도록
+  // 지금 반영된 근거를 ref로 들고 비교한다(setState는 비동기라 값을 바로 읽을 수 없다).
+  const appliedSourceRef = useRef<HeroSource | null>(null);
   const [nearbyPlaces, setNearbyPlaces] = useState<NearbyPlace[]>([]);
   // 목록 응답이 알려주는 로그인 여부. 홈은 상세 화면과 달리 engagement를 부르지 않는다.
   const [viewerLoggedIn, setViewerLoggedIn] = useState(false);
   const navigate = useNavigate();
   const nearbyBookmarks = useListBookmarks(viewerLoggedIn, () => navigate('/login'));
 
+  const applyHero = (
+    source: HeroSource,
+    festival: Festival,
+    distanceMeters: number | null,
+    regionName: string | null,
+  ) => {
+    if (!shouldReplaceHero(appliedSourceRef.current, source)) return;
+    appliedSourceRef.current = source;
+    setHeroSource(source);
+    setHotFestival(festival);
+    setHeroDistanceMeters(distanceMeters);
+    setHeroRegionName(regionName);
+  };
+
+  // 축제 목록. "다시 시도"는 이 조회만 다시 한다.
   useEffect(() => {
     let mounted = true;
-    // 체크인·GPS·목록이 각각 따로 도착하므로, 늦게 온 결과가 더 확실한 근거를 덮어쓰지 않도록
-    // 지금 반영된 근거를 ref로 들고 비교한다(setState는 비동기라 값을 바로 읽을 수 없다).
-    let appliedSource: HeroSource | null = null;
-
-    const applyHero = (
-      source: HeroSource,
-      festival: Festival,
-      distanceMeters: number | null,
-      regionName: string | null,
-    ) => {
-      if (!mounted || !shouldReplaceHero(appliedSource, source)) return;
-      appliedSource = source;
-      setHeroSource(source);
-      setHotFestival(festival);
-      setHeroDistanceMeters(distanceMeters);
-      setHeroRegionName(regionName);
-    };
-
-    memberProfileApi.getMine().then((memberProfile) => {
-      if (!mounted) return;
-      setProfile(memberProfile);
-    });
+    setFestivalsFailed(false);
 
     festivalsApi.getList(0, 20).then((festivalList) => {
       if (!mounted) return;
@@ -92,14 +92,32 @@ export default function HomePage() {
             festivalList.items,
             mapFestivalListItemToFestival,
           );
-          if (nearest) {
+          if (mounted && nearest) {
             applyHero('NEAREST', nearest.festival, nearest.distanceMeters, nearest.sigunguName);
           }
         })
         // 권한 거부·타임아웃·미지원은 모두 폴백으로 조용히 처리한다. 홈 화면에 위치 오류
         // 메시지를 띄우는 것은 과하다(체크인처럼 위치가 필수인 기능이 아니다).
         .catch(() => undefined);
+    }).catch(() => {
+      if (mounted) setFestivalsFailed(true);
     });
+
+    return () => {
+      mounted = false;
+    };
+  }, [festivalsReloadKey]);
+
+  useEffect(() => {
+    let mounted = true;
+
+    // 닉네임을 못 받아도 "여행자님"으로 인사할 수 있으므로 화면을 막지 않는다.
+    memberProfileApi
+      .getMine()
+      .then((memberProfile) => {
+        if (mounted) setProfile(memberProfile);
+      })
+      .catch(() => undefined);
 
     // 체크인한 축제가 있으면 그 축제를 최우선으로 보여준다. 사용자가 이미 "나 여기 있다"고
     // 선언한 축제이므로 GPS로 계산한 최근접 축제보다 확실하다 — 최근접 축제와 다른 곳에
@@ -111,6 +129,7 @@ export default function HomePage() {
         // 체크인 응답에는 축제 id/이름만 있어 카드에 필요한 기간·이미지를 상세로 채운다.
         // 목록 20건 안에 없을 수도 있어 목록에서 찾지 않고 상세를 조회한다.
         return festivalsApi.getDetail(checkin.festivalId).then((detail) => {
+          if (!mounted) return;
           applyHero(
             'CHECKIN',
             mapFestivalDetailToFestival(detail),
@@ -140,7 +159,9 @@ export default function HomePage() {
           distanceMeters: place.distanceMeters,
         })),
       );
-    });
+    })
+      // 주변 관광지는 보조 정보라 실패하면 섹션만 숨긴다.
+      .catch(() => undefined);
     return () => {
       mounted = false;
     };
@@ -195,11 +216,25 @@ export default function HomePage() {
               전체 보기
             </Link>
           </div>
-          <div className="hscroll -mx-5 flex gap-2.5 overflow-x-auto px-5 pb-1 [scrollbar-width:none]">
-            {upcomingFestivals.map((festival) => (
-              <UpcomingFestivalCard key={festival.id} festival={festival} />
-            ))}
-          </div>
+          {festivalsFailed ? (
+            <div role="alert" className="flex flex-col items-center gap-3 rounded-2xl bg-white p-5">
+              <p className="text-sm text-ink/60">축제를 불러오지 못했어요.</p>
+              <button
+                type="button"
+                onClick={() => setFestivalsReloadKey((key) => key + 1)}
+                className="flex items-center gap-1.5 rounded-full border border-line bg-white px-5 py-2.5 text-[13px] font-bold text-ink"
+              >
+                <RotateCw size={14} />
+                다시 시도
+              </button>
+            </div>
+          ) : (
+            <div className="hscroll -mx-5 flex gap-2.5 overflow-x-auto px-5 pb-1 [scrollbar-width:none]">
+              {upcomingFestivals.map((festival) => (
+                <UpcomingFestivalCard key={festival.id} festival={festival} />
+              ))}
+            </div>
+          )}
         </section>
 
         {/* 혼자 즐기는 주변 관광지 추천 */}

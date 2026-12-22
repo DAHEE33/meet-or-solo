@@ -28,6 +28,10 @@ public interface TourPlaceRepository extends JpaRepository<TourPlace, Long> {
      * native query다 — 집계 값은 엔티티 속성이 아니라서 {@code Pageable}의 {@code Sort}로
      * 표현할 수 없다. 축제 쪽 {@code findVisibleFestivals}와 같은 구조이며, 근거도 같다.
      *
+     * <p>이름순은 {@code COLLATE "C"}로 비교한다. DB 기본 정렬({@code en_US.utf8})은 한글을 글자
+     * 수가 짧은 순으로 늘어놓아 가나다순이 되지 않는다. 숫자·영문·기호로 시작하는 이름은 한글
+     * 뒤로 보낸다.
+     *
      * <p>{@code raw_data} JSONB와 좌표처럼 목록에 쓰이지 않는 컬럼은 여전히 읽지 않는다.
      */
     @Query(value = """
@@ -59,7 +63,8 @@ public interface TourPlaceRepository extends JpaRepository<TourPlace, Long> {
                      WHEN :sort = 'COMMENT_COUNT_DESC' THEN ranked.commentCount
                      ELSE 0 END DESC,
                 CASE WHEN :sort = 'RECENTLY_ADDED' THEN ranked.createdAt END DESC,
-                CASE WHEN :sort = 'TITLE_ASC' THEN ranked.title END ASC,
+                CASE WHEN :sort = 'TITLE_ASC' AND ranked.title COLLATE "C" < '가' THEN 1 ELSE 0 END ASC,
+                CASE WHEN :sort = 'TITLE_ASC' THEN ranked.title END COLLATE "C" ASC,
                 ranked.id ASC
             """,
             countQuery = """

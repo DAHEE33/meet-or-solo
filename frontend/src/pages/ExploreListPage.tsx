@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { Search, RotateCw } from 'lucide-react';
 import type { Festival } from '../types';
 import {
@@ -12,6 +12,7 @@ import {
 import { spotsApi, type TourPlaceListItem, type TourPlaceListSort } from '../api/spots';
 import { mapFestivalListItemToFestival } from '../utils/festival';
 import { mapTourPlaceListItemToTourSpot } from '../utils/tourSpot';
+import { parseExploreQuery, toExploreSearch, type ExploreSegment } from '../utils/exploreQuery';
 import { useInfiniteList } from '../hooks/useInfiniteList';
 import { useListBookmarks, resolveBookmarked, resolveBookmarkCount, targetKey } from '../hooks/useListBookmarks';
 import { useInfiniteScrollSentinel } from '../hooks/useInfiniteScrollSentinel';
@@ -23,7 +24,7 @@ import DateRangeFilter from '../components/explore/DateRangeFilter';
 import FilterSelect from '../components/explore/FilterSelect';
 import { LoadingMore, LoadingState } from '../components/common/Spinner';
 
-type Segment = 'festival' | 'spot';
+type Segment = ExploreSegment;
 
 /** 관광공사 contentTypeId 기준 카테고리. mock 시절의 SpotCategory(역사/자연/체험 등)는
  * 실 동기화 데이터와 매핑할 근거가 없어 폐기하고, 실제로 구분 가능한 카테고리만 노출한다. */
@@ -87,7 +88,12 @@ const createFestivalListDependencies = (onViewerLoggedIn: (loggedIn: boolean) =>
       progress: query.progress,
     });
     onViewerLoggedIn(response.viewerLoggedIn);
-    return { items: response.items, page: response.page, hasNext: response.hasNext };
+    return {
+      items: response.items,
+      page: response.page,
+      hasNext: response.hasNext,
+      totalElements: response.totalElements,
+    };
   },
 });
 
@@ -105,22 +111,40 @@ const createSpotListDependencies = (onViewerLoggedIn: (loggedIn: boolean) => voi
       { sigunguCode: query.sigunguCode || undefined, sort: query.sort },
     );
     onViewerLoggedIn(response.viewerLoggedIn);
-    return { items: response.items, page: response.page, hasNext: response.hasNext };
+    return {
+      items: response.items,
+      page: response.page,
+      hasNext: response.hasNext,
+      totalElements: response.totalElements,
+    };
   },
 });
 
 export default function ExploreListPage() {
-  const [segment, setSegment] = useState<Segment>('festival');
-  const [category, setCategory] = useState<string>('전체');
-  const [keyword, setKeyword] = useState('');
-  const [debouncedKeyword, setDebouncedKeyword] = useState('');
-  const [festivalSigunguCode, setFestivalSigunguCode] = useState('');
-  const [festivalSort, setFestivalSort] = useState<FestivalListSort>('RECENTLY_ADDED');
-  const [festivalStartDate, setFestivalStartDate] = useState('');
-  const [festivalEndDate, setFestivalEndDate] = useState('');
-  const [festivalProgress, setFestivalProgress] = useState<FestivalProgressFilter>('ALL');
-  const [spotSigunguCode, setSpotSigunguCode] = useState('');
-  const [spotSort, setSpotSort] = useState<TourPlaceListSort>('TITLE_ASC');
+  // 상세를 보고 뒤로 왔을 때 찾던 조건이 남아 있도록, 처음 한 번 주소에서 조건을 읽는다.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [initialQuery] = useState(() => parseExploreQuery(searchParams));
+  const initialIsFestival = initialQuery.segment === 'festival';
+  const [segment, setSegment] = useState<Segment>(initialQuery.segment);
+  const [category, setCategory] = useState<string>(
+    SPOT_CATEGORIES.find((c) => (c.contentTypeId ?? '') === initialQuery.contentTypeId)?.label ??
+      '전체',
+  );
+  const [keyword, setKeyword] = useState(initialQuery.keyword);
+  const [debouncedKeyword, setDebouncedKeyword] = useState(initialQuery.keyword.trim());
+  const [festivalSigunguCode, setFestivalSigunguCode] = useState(
+    initialIsFestival ? initialQuery.sigunguCode : '',
+  );
+  const [festivalSort, setFestivalSort] = useState<FestivalListSort>(initialQuery.festivalSort);
+  const [festivalStartDate, setFestivalStartDate] = useState(initialQuery.startDate);
+  const [festivalEndDate, setFestivalEndDate] = useState(initialQuery.endDate);
+  const [festivalProgress, setFestivalProgress] = useState<FestivalProgressFilter>(
+    initialQuery.progress,
+  );
+  const [spotSigunguCode, setSpotSigunguCode] = useState(
+    initialIsFestival ? '' : initialQuery.sigunguCode,
+  );
+  const [spotSort, setSpotSort] = useState<TourPlaceListSort>(initialQuery.spotSort);
   const [viewerLoggedIn, setViewerLoggedIn] = useState(false);
   const [festivalRegions, setFestivalRegions] = useState<RegionOption[]>([]);
   const [spotRegions, setSpotRegions] = useState<RegionOption[]>([]);
@@ -136,6 +160,23 @@ export default function ExploreListPage() {
     const timer = setTimeout(() => setDebouncedKeyword(keyword.trim()), delay);
     return () => clearTimeout(timer);
   }, [keyword]);
+
+  // 지금 조건을 주소에 적어 둔다. replace라 조건을 바꿔도 방문 기록이 쌓이지 않는다.
+  const currentSearch = searchParams.toString();
+  const nextSearch = toExploreSearch({
+    segment,
+    keyword: debouncedKeyword,
+    contentTypeId,
+    sigunguCode: isFestival ? festivalSigunguCode : spotSigunguCode,
+    festivalSort,
+    spotSort,
+    progress: festivalProgress,
+    startDate: festivalStartDate,
+    endDate: festivalEndDate,
+  });
+  useEffect(() => {
+    if (nextSearch !== currentSearch) setSearchParams(nextSearch, { replace: true });
+  }, [nextSearch, currentSearch, setSearchParams]);
 
   // 지역 목록은 서버가 "실제로 데이터가 있는 시군구"만 주므로, 선택했을 때 항상 빈 결과가
   // 나오는 지역이 노출되지 않는다.
@@ -228,6 +269,8 @@ export default function ExploreListPage() {
   const isInitialLoading = active.state.status === 'LOADING';
   const isError = active.state.status === 'ERROR';
   const resultCount = isFestival ? festivalCards.length : visibleSpots.length;
+  // 불러온 개수가 아니라 조건에 맞는 전체 건수를 보여준다.
+  const totalCount = active.state.totalElements ?? resultCount;
   const isEmpty = !isInitialLoading && !isError && resultCount === 0;
 
   function handleSegmentChange(next: Segment) {
@@ -383,7 +426,7 @@ export default function ExploreListPage() {
         {!isEmpty && !isInitialLoading && !isError && (
           <div className="-mt-1 flex items-center justify-between">
             <span className="text-[13px] text-ink/60">
-              {isFestival ? `축제 ${resultCount}개` : `관광지 ${resultCount}개`}
+              {isFestival ? `축제 ${totalCount}개` : `관광지 ${totalCount}개`}
             </span>
           </div>
         )}

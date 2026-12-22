@@ -312,6 +312,15 @@ describe('MatchRoomContent', () => {
     expect(renderedText).toContain('강릉단오문화관 정문');
     expect(renderedText).toContain('강원특별자치도 강릉시 단오장길 1');
     expect(renderedText).toContain('도착 인정 반경은 장소 핀 기준 150m');
+    expect(renderedText).toContain('운영자가 확인한 공개 장소예요.');
+    current.meetingPoint.contentId = 'AUTO-1117';
+    const autoText = text(renderNode(MatchRoomContent({
+      state: { status: 'READY', group: current, events: [], error: null,
+        eventsError: null, actionError: null, isSubmitting: false },
+      onRetry: vi.fn(), onSelectArrivalTime: vi.fn(), onArrive: vi.fn(),
+    })));
+    expect(autoText).toContain('축제장 대표 위치예요.');
+    expect(autoText).not.toContain('운영자가 확인한');
     expect(renderedText.indexOf('만남 장소')).toBeLessThan(renderedText.indexOf('도착했어요'));
   });
 
