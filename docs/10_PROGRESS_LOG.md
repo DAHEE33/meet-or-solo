@@ -7711,3 +7711,22 @@ tick에서 묶였고, 나머지는 다음 tick으로 넘어갔다. 2인 매칭 �
 
 서버 설정 변경과 배포는 하지 않았다. dev 재현은 배포 후 `docs/30` "수집 구간 도입 후 절차"로
 확인한다.
+
+## [운영] 공동 운영자의 dev/prod DB 접속 경로 정리
+
+공동 운영자가 dev와 prod DB에 같은 방식으로 접속할 수 있도록 경로를 맞췄다.
+
+| 항목 | 변경 전 | 변경 후 |
+| --- | --- | --- |
+| 운영 DB host 포트 | publish 없음, 필요 시 임시 `127.0.0.1:25432` | `127.0.0.1:25432` 상시 (loopback 전용) |
+| 공동 운영자의 운영 DB 접근 | 경로 없음 (docker 권한 없음, 포트 닫힘) | SSH tunnel `25432` 또는 `sudo meet-db prod` |
+| 공동 운영자의 dev DB 접근 | SSH tunnel `15432` | 동일 + `sudo meet-db dev` |
+
+- docker 그룹은 주지 않았다. 같은 VM에 다른 프로젝트 컨테이너가 있어 docker 권한이 VM 전체 root와 같다.
+  대신 meet-or-solo postgres 컨테이너의 `psql`만 여는 `/usr/local/bin/meet-db`를 sudoers로 허용한다.
+  이 스크립트와 sudoers 파일은 서버에만 두고 저장소에 커밋하지 않는다.
+- Oracle Cloud Ingress에는 `25432`를 추가하지 않는다. 접근 경계는 SSH 키와 DB 비밀번호다.
+- 저장소는 공개 저장소이므로 서버 주소, SSH 계정, DB 계정과 비밀번호는 문서에 적지 않고 개별 전달한다.
+- `docker-compose.prod.yml`의 `ports` 변경은 운영 postgres 컨테이너를 재생성하므로 배포 시 DB 연결이 수 초 끊긴다.
+
+절차는 `docs/07` 운영 수동 배포 절차 7절을 따른다.

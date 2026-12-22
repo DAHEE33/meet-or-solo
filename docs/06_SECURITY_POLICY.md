@@ -53,11 +53,12 @@ Nginx /    -> frontend static dist
 | --- | --- | --- |
 | compose nginx | `18080` (모든 인터페이스) | `127.0.0.1:28080` (**loopback 전용**) |
 | backend `8080` | publish 없음 | publish 없음 |
-| PostgreSQL | `127.0.0.1:15432` (SSH tunnel용) | **publish 없음** |
+| PostgreSQL | `127.0.0.1:15432` (SSH tunnel용) | `127.0.0.1:25432` (**loopback 전용**, SSH tunnel용) |
 
 - 운영 compose nginx는 반드시 loopback에만 바인딩합니다. `0.0.0.0`으로 열면 TLS와 초기 접근 제한을 건너뛴 평문 경로가 외부에 생깁니다.
-- 운영 DB는 평소 host 포트를 열지 않습니다. 관리자 접속은 컨테이너 내부 `psql`을 우선하고, GUI 도구가 꼭 필요하면 `127.0.0.1:25432`로 임시 publish한 뒤 SSH tunnel로 접속하고 작업 후 다시 닫습니다.
-- Oracle Cloud Ingress에 `25432`를 열지 않습니다.
+- 운영 DB는 공동 운영자의 SSH tunnel 접속을 위해 `127.0.0.1:25432`에만 상시 publish합니다. `0.0.0.0`으로 바꾸지 않습니다.
+- Oracle Cloud Ingress에 `15432`, `25432`를 열지 않습니다. DB 접근 경계는 SSH 키 인증과 DB 비밀번호입니다.
+- 공동 운영자 SSH 계정에는 docker 그룹이나 전체 sudo를 주지 않습니다. 같은 VM에 다른 프로젝트 컨테이너가 있어 docker 권한은 VM 전체 root 권한과 같습니다. 컨테이너 안 `psql`이 필요하면 meet-or-solo postgres 컨테이너만 여는 전용 명령만 sudoers로 허용합니다(docs/07 운영 수동 배포 절차 7절).
 
 ### 접근 제한과 검색 노출
 
