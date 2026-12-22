@@ -51,6 +51,19 @@ describe('createInfiniteListSession', () => {
     expect(last().hasNext).toBe(false);
   });
 
+  it('전체 건수는 불러온 개수와 별개로 전달한다', async () => {
+    const { instance, last } = session(async (_query, pageIndex) => ({
+      ...page([pageIndex], pageIndex, true),
+      totalElements: 59,
+    }));
+
+    await instance.reload();
+    expect(last().totalElements).toBe(59);
+    await instance.loadMore();
+    expect(last().items).toHaveLength(2);
+    expect(last().totalElements).toBe(59);
+  });
+
   it('hasNext가 false면 loadMore가 요청을 보내지 않는다', async () => {
     const fetchPage = vi.fn(async () => page([1], 0, false));
     const { instance } = session(fetchPage);

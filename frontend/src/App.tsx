@@ -25,6 +25,7 @@ import AdminInquiriesPage from './pages/AdminInquiriesPage';
 import MyInquiriesPage from './pages/MyInquiriesPage';
 import InquiryNewPage from './pages/InquiryNewPage';
 import InquiryDetailPage from './pages/InquiryDetailPage';
+import NotFoundPage from './pages/NotFoundPage';
 import SanctionNoticeDialog from './components/common/SanctionNoticeDialog';
 import SplashGate from './components/splash/SplashGate';
 import NotificationCenter from './components/notifications/NotificationCenter';
@@ -64,6 +65,7 @@ export default function App() {
           <Route path="/admin/members" element={<AdminRoute><AdminMembersPage /></AdminRoute>} />
           <Route path="/admin/meeting-points" element={<AdminRoute><AdminMeetingPointsPage /></AdminRoute>} />
         <Route path="/admin/inquiries" element={<AdminRoute><AdminInquiriesPage /></AdminRoute>} />
+          <Route path="*" element={<NotFoundPage />} />
         </Routes>
       </SplashGate>
       {/*

@@ -16,6 +16,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.regex.Pattern;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
@@ -30,6 +31,10 @@ import org.springframework.stereotype.Service;
 public class FestivalDetailInfoService {
 
     private static final Logger log = LoggerFactory.getLogger(FestivalDetailInfoService.class);
+
+    /** 4자리로 끝난 번호 바로 뒤에 0으로 시작하는 새 번호가 이어지는 자리. */
+    private static final Pattern JOINED_PHONE_BOUNDARY =
+            Pattern.compile("(?<=\\d{4})(?=0\\d{1,2}-\\d{3,4}-\\d{4})");
 
     private final TourApiClient tourApiClient;
     private final FestivalDetailInfoProperties properties;
@@ -129,11 +134,16 @@ public class FestivalDetailInfoService {
 
     private String combine(String value, String phone) {
         String normalizedValue = normalize(value);
-        String normalizedPhone = normalize(phone);
+        String normalizedPhone = separatePhones(normalize(phone));
         if (normalizedValue == null) {
             return null;
         }
         return normalizedPhone == null ? normalizedValue : normalizedValue + " · " + normalizedPhone;
+    }
+
+    /** 관광공사 원본에 구분자 없이 붙어 온 전화번호만 나눈다. 정상 번호는 그대로 둔다. */
+    private String separatePhones(String phone) {
+        return phone == null ? null : JOINED_PHONE_BOUNDARY.matcher(phone).replaceAll(", ");
     }
 
     private String normalize(String value) {

@@ -159,6 +159,13 @@ export function matchRoomRedirectPath(status: MatchRoomState['status']): string 
   return status === 'EMPTY' ? '/matching' : null;
 }
 
+/** 축제 좌표로 자동 등록된 장소(`AUTO-`)는 운영자가 확인한 곳이 아니므로 문구를 나눈다. */
+export function meetingPointNotice(contentId: string): string {
+  return contentId.startsWith('AUTO-')
+    ? '축제장 대표 위치예요. 도착 전에 지도를 확인해 주세요.'
+    : '운영자가 확인한 공개 장소예요.';
+}
+
 export function MatchRoomContent({
   state,
   onRetry,
@@ -377,7 +384,7 @@ export function CurrentGroupRoom({
         <section aria-labelledby="meeting-point-title" className="flex flex-col gap-3 rounded-3xl bg-white p-5 shadow-[0_1px_8px_rgba(34,48,62,0.05)]">
           <div>
             <h2 id="meeting-point-title" className="text-[16px] font-bold text-ink">만남 장소</h2>
-            <p className="mt-1 text-[12px] text-teal">운영자가 확인한 공개 장소예요.</p>
+            <p className="mt-1 text-[12px] text-teal">{meetingPointNotice(group.meetingPoint.contentId)}</p>
           </div>
           <div>
             <p className="text-[15px] font-semibold text-ink">{group.meetingPoint.name}</p>

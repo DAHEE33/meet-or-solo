@@ -37,6 +37,17 @@ public class SoloCourseStayPolicy {
      */
     public static final double DIVERSITY_TOLERANCE = 1.5;
 
+    /** 음식점(맛집)의 관광공사 contentTypeId. */
+    public static final String FOOD_CONTENT_TYPE_ID = "39";
+
+    /** 음식점만으로 짜인 코스를 다시 만들 때, 음식점이 아닌 곳을 찾기 위해 허용하는 이동 거리. */
+    public static final int RELAXED_HOP_METERS = 3_000;
+
+    /** 음식점만으로 짜인 코스를 다시 만들 때 우선 적용하는 음식점 수. */
+    public int foodLimit(SoloCourseType type) {
+        return type == SoloCourseType.FULL ? 2 : 1;
+    }
+
     public int budgetMinutes(SoloCourseType type) {
         return type == SoloCourseType.FULL ? FULL_BUDGET_MINUTES : HALF_BUDGET_MINUTES;
     }
