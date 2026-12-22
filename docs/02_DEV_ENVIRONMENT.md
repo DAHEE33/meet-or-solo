@@ -95,7 +95,7 @@ profile 기준:
 | compose project | `meet-or-solo-dev` | `meet-or-solo-prod` |
 | 웹 host 포트 | `18080` | `127.0.0.1:28080` |
 | DB | `meet_or_solo_dev` | `meet_or_solo_prod` (별도 계정) |
-| DB host 포트 | `127.0.0.1:15432` | publish 없음. 필요 시 임시로 `127.0.0.1:25432` |
+| DB host 포트 | `127.0.0.1:15432` | `127.0.0.1:25432` (loopback 전용) |
 | 기준 브랜치 | `dev` | `main` |
 
 운영 DB는 빈 DB에서 Flyway migration으로 구성하고 dev DB 전체를 복사하지 않습니다. 운영 배포 구성과 수동 배포 절차는 [docs/07](07_DEPLOYMENT.md)을 따릅니다.

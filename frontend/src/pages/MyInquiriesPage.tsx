@@ -16,7 +16,23 @@ import { formatSeoulDateTime } from '../utils/dateTime';
 type ListState =
   | { status: 'LOADING' }
   | { status: 'ERROR' }
-  | { status: 'READY'; items: InquiryListItem[] };
+  | {
+      status: 'READY';
+      items: InquiryListItem[];
+      page: number;
+      hasNext: boolean;
+      loadingMore: boolean;
+      moreFailed: boolean;
+    };
+
+/** 더 보는 사이 새 문의가 생기면 페이지 경계가 밀려 같은 문의가 다시 올 수 있어 걸러낸다. */
+export function appendInquiries(
+  current: InquiryListItem[],
+  next: InquiryListItem[],
+): InquiryListItem[] {
+  const known = new Set(current.map((item) => item.inquiryId));
+  return [...current, ...next.filter((item) => !known.has(item.inquiryId))];
+}
 
 /**
  * 내 1:1 문의 목록.
@@ -33,13 +49,48 @@ export default function MyInquiriesPage() {
       .getMine(0, 20, signal)
       .then((page) => {
         if (signal?.aborted) return;
-        setState({ status: 'READY', items: page.items });
+        setState({
+          status: 'READY',
+          items: page.items,
+          page: page.page,
+          hasNext: page.hasNext,
+          loadingMore: false,
+          moreFailed: false,
+        });
       })
       .catch(() => {
         if (signal?.aborted) return;
         setState({ status: 'ERROR' });
       });
   }, []);
+
+  const loadMore = () => {
+    if (state.status !== 'READY' || state.loadingMore || !state.hasNext) return;
+    setState({ ...state, loadingMore: true, moreFailed: false });
+    inquiriesApi
+      .getMine(state.page + 1, 20)
+      .then((page) =>
+        setState((current) =>
+          current.status === 'READY'
+            ? {
+                ...current,
+                items: appendInquiries(current.items, page.items),
+                page: page.page,
+                hasNext: page.hasNext,
+                loadingMore: false,
+              }
+            : current,
+        ),
+      )
+      // 이미 보여준 목록은 지우지 않는다.
+      .catch(() =>
+        setState((current) =>
+          current.status === 'READY'
+            ? { ...current, loadingMore: false, moreFailed: true }
+            : current,
+        ),
+      );
+  };
 
   useEffect(() => {
     const controller = new AbortController();
@@ -126,6 +177,22 @@ export default function MyInquiriesPage() {
               <ChevronRight size={16} className="text-ink/30" aria-hidden="true" />
             </Link>
           ))}
+
+        {state.status === 'READY' && state.moreFailed && (
+          <p role="alert" className="text-center text-sm text-coral">
+            문의를 더 불러오지 못했어요. 다시 시도해 주세요.
+          </p>
+        )}
+        {state.status === 'READY' && state.hasNext && (
+          <button
+            type="button"
+            onClick={loadMore}
+            disabled={state.loadingMore}
+            className="rounded-2xl border border-line bg-white py-3 text-sm font-semibold text-ink disabled:opacity-50"
+          >
+            {state.loadingMore ? '불러오는 중...' : '더 보기'}
+          </button>
+        )}
       </main>
     </MobileLayout>
   );

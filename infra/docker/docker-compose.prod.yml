@@ -27,14 +27,12 @@ services:
       # 운영 앱 폴더 기준 상대경로다. 폴더가 `/home/ubuntu/meet-or-solo-prod`이므로
       # dev의 `/home/ubuntu/meet-or-solo/data/postgres`와 물리적으로 분리된다.
       - ../../data/postgres:/var/lib/postgresql/data
-    # 운영 DB는 host 포트를 publish하지 않는다.
-    #
-    # 관리자가 DB에 붙어야 하면 포트를 여는 대신 아래 두 가지를 쓴다(docs/07 운영 수동 배포 절차 7절).
-    #   1) 컨테이너 안에서 바로: docker exec -it meet-or-solo-postgres-prod psql -U <USER> -d <DB>
-    #   2) 임시 loopback publish가 꼭 필요하면 아래 주석을 잠깐 열고 작업 후 다시 닫는다.
-    #      25432는 dev(15432)·병원(15433)과 겹치지 않게 고른 번호다.
-    # ports:
-    #   - "127.0.0.1:25432:5432"
+    # 운영 DB는 서버 loopback에만 상시 publish한다. 외부 인터페이스(0.0.0.0)에는 열지 않는다.
+    # 공동 운영자가 SSH tunnel로 GUI 도구를 붙이는 고정 목적지다(docs/07 운영 수동 배포 절차 7절).
+    # 25432는 dev(15432)·병원(15433)과 겹치지 않게 고른 번호다.
+    # Oracle Cloud Ingress에 25432를 추가하지 않는다.
+    ports:
+      - "127.0.0.1:25432:5432"
     networks:
       - meet-or-solo-prod
     healthcheck:

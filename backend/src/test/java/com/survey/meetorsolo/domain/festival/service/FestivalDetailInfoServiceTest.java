@@ -20,6 +20,8 @@ import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
@@ -54,6 +56,33 @@ class FestivalDetailInfoServiceTest {
         assertThat(result.programs()).containsExactly(
                 new com.survey.meetorsolo.domain.festival.dto.FestivalProgramItem("개막식", "개막 공연", "")
         );
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+            "033-808-8007033-808-8009|033-808-8007, 033-808-8009",
+            "033-808-800702-123-4567|033-808-8007, 02-123-4567",
+            "033-808-8007, 033-808-8009|033-808-8007, 033-808-8009",
+            "033-336-4000|033-336-4000",
+            "02-123-4567|02-123-4567",
+            "010-1234-5678|010-1234-5678",
+            "1688-3005|1688-3005"
+    })
+    void 붙어_온_전화번호만_나누고_정상_번호는_그대로_둔다(String raw, String expected) {
+        when(tourApiClient.fetchDetailCommon(any(FestivalDetailApiRequest.class)))
+                .thenReturn(Optional.empty());
+        when(tourApiClient.fetchDetailIntroFestival(any(FestivalDetailApiRequest.class)))
+                .thenReturn(Optional.of(new DetailIntroFestivalItem(
+                        "100", null, null, null, null,
+                        "테스트시청", raw, null, null, null, null, null
+                )));
+        when(tourApiClient.fetchDetailInfo(any(FestivalDetailApiRequest.class)))
+                .thenReturn(List.of());
+
+        FestivalDetailInfo result = service(Duration.ofHours(1)).getDetailInfo("100", "15");
+
+        assertThat(result.infoItems()).containsExactly(
+                new com.survey.meetorsolo.domain.festival.dto.FestivalInfoItem("주최", "테스트시청 · " + expected));
     }
 
     @Test

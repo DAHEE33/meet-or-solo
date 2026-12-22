@@ -60,31 +60,42 @@ public class SoloCourseService {
                         .toList()
         );
 
-        return SoloCourseResponse.of(type, buildStops(festival, candidates, type));
+        List<SoloCourseStopResponse> stops =
+                buildStops(festival, new ArrayList<>(candidates), type, Integer.MAX_VALUE);
+        // 음식점이 몰린 곳에서는 최근접 규칙이 음식점만 고른다. 그때만 음식점 수를 줄여 다시 만들고,
+        // 나머지 축제의 코스는 바꾸지 않는다.
+        if (isFoodOnly(stops)) {
+            stops = buildStops(festival, candidates, type, stayPolicy.foodLimit(type));
+        }
+        return SoloCourseResponse.of(type, stops);
     }
 
-    private List<SoloCourseStopResponse> buildStops(Festival festival, List<TourPlace> candidates, SoloCourseType type) {
+    private boolean isFoodOnly(List<SoloCourseStopResponse> stops) {
+        return stops.size() > 1 && stops.stream().allMatch(stop -> isFood(stop.contentTypeId()));
+    }
+
+    private boolean isFood(String contentTypeId) {
+        return SoloCourseStayPolicy.FOOD_CONTENT_TYPE_ID.equals(contentTypeId);
+    }
+
+    private List<SoloCourseStopResponse> buildStops(
+            Festival festival, List<TourPlace> candidates, SoloCourseType type, int foodLimit) {
         List<SoloCourseStopResponse> stops = new ArrayList<>();
         BigDecimal currentLat = festival.getMapY();
         BigDecimal currentLon = festival.getMapX();
         String previousContentTypeId = null;
         int remainingBudget = stayPolicy.budgetMinutes(type);
+        int foodCount = 0;
 
         while (!candidates.isEmpty() && stops.size() < SoloCourseStayPolicy.MAX_STOPS) {
             BigDecimal fromLat = currentLat;
             BigDecimal fromLon = currentLon;
-            int budgetSnapshot = remainingBudget;
 
-            List<TourPlace> feasible = candidates.stream()
-                    .filter(place -> {
-                        long hop = distanceMeters(fromLat, fromLon, place);
-                        if (hop > SoloCourseStayPolicy.MAX_HOP_METERS) return false;
-                        int walkMinutes = stayPolicy.walkMinutes(hop);
-                        int stayMinutes = stayPolicy.stayMinutes(place.getContentTypeId());
-                        return walkMinutes + stayMinutes <= budgetSnapshot;
-                    })
-                    .sorted(Comparator.comparingLong(place -> distanceMeters(fromLat, fromLon, place)))
-                    .toList();
+            List<TourPlace> feasible = feasiblePlaces(
+                    candidates, fromLat, fromLon, SoloCourseStayPolicy.MAX_HOP_METERS, remainingBudget);
+            if (foodCount >= foodLimit) {
+                feasible = preferNonFood(feasible, candidates, fromLat, fromLon, remainingBudget);
+            }
             if (feasible.isEmpty()) {
                 break;
             }
@@ -112,8 +123,46 @@ public class SoloCourseService {
             currentLon = chosen.getMapX();
             previousContentTypeId = chosen.getContentTypeId();
             candidates.remove(chosen);
+            if (isFood(chosen.getContentTypeId())) {
+                foodCount++;
+            }
         }
         return stops;
+    }
+
+    /** 이동 거리와 남은 시간 안에 들를 수 있는 곳을 가까운 순으로 돌려준다. */
+    private List<TourPlace> feasiblePlaces(
+            List<TourPlace> candidates, BigDecimal fromLat, BigDecimal fromLon,
+            int maxHopMeters, int remainingBudget) {
+        return candidates.stream()
+                .filter(place -> {
+                    long hop = distanceMeters(fromLat, fromLon, place);
+                    if (hop > maxHopMeters) return false;
+                    int walkMinutes = stayPolicy.walkMinutes(hop);
+                    int stayMinutes = stayPolicy.stayMinutes(place.getContentTypeId());
+                    return walkMinutes + stayMinutes <= remainingBudget;
+                })
+                .sorted(Comparator.comparingLong(place -> distanceMeters(fromLat, fromLon, place)))
+                .toList();
+    }
+
+    /**
+     * 음식점 수를 채운 뒤에는 다른 종류를 먼저 고른다. 기본 이동 거리 안에 없으면
+     * {@code RELAXED_HOP_METERS}까지 넓혀 찾고, 그래도 없으면 음식점으로 채운다.
+     */
+    private List<TourPlace> preferNonFood(
+            List<TourPlace> feasible, List<TourPlace> candidates,
+            BigDecimal fromLat, BigDecimal fromLon, int remainingBudget) {
+        List<TourPlace> nonFood = feasible.stream()
+                .filter(place -> !isFood(place.getContentTypeId()))
+                .toList();
+        if (nonFood.isEmpty()) {
+            nonFood = feasiblePlaces(candidates, fromLat, fromLon,
+                    SoloCourseStayPolicy.RELAXED_HOP_METERS, remainingBudget).stream()
+                    .filter(place -> !isFood(place.getContentTypeId()))
+                    .toList();
+        }
+        return nonFood.isEmpty() ? feasible : nonFood;
     }
 
     /**

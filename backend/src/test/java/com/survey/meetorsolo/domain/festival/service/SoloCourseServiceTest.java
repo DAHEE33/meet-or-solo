@@ -210,6 +210,56 @@ class SoloCourseServiceTest {
         assertThat(result.stops()).extracting("id").containsExactly(1L);
     }
 
+    @Test
+    void 음식점만_뽑히면_음식점을_줄이고_먼_다른_종류까지_찾아_다시_만든다() {
+        // 음식점 4곳이 몰려 있고, 관광지는 기본 이동 거리(1,500m) 밖이자 3,000m 안에 있다.
+        SoloCourseResponse result = courseOf(SoloCourseType.HALF,
+                placeEastOfFestival(50, "39", 1L), placeEastOfFestival(60, "39", 2L),
+                placeEastOfFestival(70, "39", 3L), placeEastOfFestival(80, "39", 4L),
+                placeEastOfFestival(1_800, "12", 5L));
+
+        assertThat(result.stops()).extracting("id").startsWith(1L, 5L);
+        assertThat(result.totalDurationMinutes()).isLessThanOrEqualTo(240);
+    }
+
+    @Test
+    void 하루_코스는_음식점_두_곳_뒤에_다른_종류를_고른다() {
+        SoloCourseResponse result = courseOf(SoloCourseType.FULL,
+                placeEastOfFestival(50, "39", 1L), placeEastOfFestival(60, "39", 2L),
+                placeEastOfFestival(70, "39", 3L), placeEastOfFestival(80, "39", 4L),
+                placeEastOfFestival(90, "39", 6L), placeEastOfFestival(95, "39", 7L),
+                placeEastOfFestival(1_000, "14", 5L));
+
+        assertThat(result.stops()).extracting("id").startsWith(1L, 2L, 5L);
+    }
+
+    @Test
+    void 다른_종류가_없으면_음식점만으로_코스를_채운다() {
+        SoloCourseResponse result = courseOf(SoloCourseType.HALF,
+                placeEastOfFestival(50, "39", 1L), placeEastOfFestival(60, "39", 2L),
+                placeEastOfFestival(70, "39", 3L), placeEastOfFestival(3_500, "12", 4L));
+
+        assertThat(result.stops()).extracting("id").containsExactly(1L, 2L, 3L);
+    }
+
+    @Test
+    void 음식점이_많아도_다른_종류가_섞인_코스는_바꾸지_않는다() {
+        SoloCourseResponse result = courseOf(SoloCourseType.HALF,
+                placeEastOfFestival(50, "12", 1L), placeEastOfFestival(60, "39", 2L),
+                placeEastOfFestival(70, "39", 3L), placeEastOfFestival(1_000, "14", 4L));
+
+        assertThat(result.stops()).extracting("id").startsWith(1L, 2L, 3L);
+    }
+
+    private SoloCourseResponse courseOf(SoloCourseType type, TourPlace... places) {
+        Festival festival = festivalAt(FESTIVAL_LAT, FESTIVAL_LON);
+        ReflectionTestUtils.setField(festival, "id", 10L);
+        when(festivalRepository.findById(10L)).thenReturn(Optional.of(festival));
+        when(tourPlaceRepository.findAllVisibleWithCoordinates(TourPlaceStatus.ACTIVE))
+                .thenReturn(List.of(places));
+        return service().getSoloCourse(10L, type);
+    }
+
     private TourPlace placeEastOfFestival(double meters, String contentTypeId, long id) {
         return placeAtOffset(meters, contentTypeId, id);
     }

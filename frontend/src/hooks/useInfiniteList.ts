@@ -17,9 +17,16 @@ export type InfiniteListState<T> = {
   hasNext: boolean;
   /** 첫 페이지 로딩과 구분해야 스켈레톤과 하단 스피너를 다르게 보여줄 수 있다. */
   loadingMore: boolean;
+  /** 조건에 맞는 전체 건수. 서버가 주지 않는 목록이면 비어 있다. */
+  totalElements?: number;
 };
 
-export type PageResult<T> = { items: T[]; page: number; hasNext: boolean };
+export type PageResult<T> = {
+  items: T[];
+  page: number;
+  hasNext: boolean;
+  totalElements?: number;
+};
 
 type Dependencies<T, Q> = {
   fetchPage: (query: Q, page: number, size: number, signal: AbortSignal) => Promise<PageResult<T>>;
@@ -68,6 +75,7 @@ export function createInfiniteListSession<T, Q>(
         page: result.page,
         hasNext: result.hasNext,
         loadingMore: false,
+        totalElements: result.totalElements,
       });
     } catch {
       if (stopped || current.signal.aborted || id !== requestId) return;

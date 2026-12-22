@@ -61,6 +61,23 @@ class TourPlaceRepositoryIntegrationTest {
     }
 
     @Test
+    @Sql(statements = {
+            "INSERT INTO tour_places (id, content_id, content_type_id, title, address, map_x, map_y, status, created_at, updated_at) "
+                    + "VALUES (9300011, 'sort-1', '12', '곳', '강원', 128.1, 37.1, 'ACTIVE', now(), now()),"
+                    + "(9300012, 'sort-2', '12', '100년임당방앗간', '강원', 128.1, 37.1, 'ACTIVE', now(), now()),"
+                    + "(9300013, 'sort-3', '12', '가곡유황온천', '강원', 128.1, 37.1, 'ACTIVE', now(), now()),"
+                    + "(9300014, 'sort-4', '12', 'OODD', '강원', 128.1, 37.1, 'ACTIVE', now(), now())"
+    })
+    void 이름순은_글자_수와_무관한_가나다순이고_한글이_아닌_이름은_뒤에_온다() {
+        var page = places.findVisiblePlaces(
+                TourPlaceStatus.ACTIVE.name(), null, null, "", "TITLE_ASC", PageRequest.of(0, 10));
+
+        assertThat(page.getContent())
+                .extracting(item -> item.getTitle())
+                .containsExactly("가곡유황온천", "곳", "100년임당방앗간", "OODD");
+    }
+
+    @Test
     void findAllVisibleWithinBoundingBox는_범위_밖_좌표를_제외한다() {
         var result = places.findAllVisibleWithinBoundingBox(
                 TourPlaceStatus.ACTIVE,

@@ -71,7 +71,7 @@ Redis는 MVP 초기 배포 구성에 포함하지 않습니다.
 | compose project | `meet-or-solo-dev` | `meet-or-solo-prod` |
 | 웹 host 포트 | `18080` (모든 인터페이스) | `127.0.0.1:28080` (loopback 전용) |
 | DB | `meet_or_solo_dev` | `meet_or_solo_prod` (별도 계정) |
-| DB host 포트 | `127.0.0.1:15432` | publish 없음. 필요 시 임시로 `127.0.0.1:25432` |
+| DB host 포트 | `127.0.0.1:15432` | `127.0.0.1:25432` (loopback 전용) |
 | 기준 브랜치 | `dev` | `main` |
 
 운영 DB는 빈 DB에서 Flyway migration으로 구성하며 dev DB 전체를 복사하지 않습니다.
@@ -645,26 +645,40 @@ curl -sI https://<개발도메인>/ | grep -i x-robots     # noindex, nofollow
 
 ### 7. 운영 DB 접속
 
-운영 DB는 host 포트를 publish하지 않습니다. compose 파일의 `ports`가 주석 처리돼 있습니다.
+운영 DB는 서버 loopback `127.0.0.1:25432`에만 상시 publish합니다. 외부에는 열려 있지 않으므로 SSH로 들어오거나 SSH 터널을 거쳐야 합니다. dev DB(`127.0.0.1:15432`)와 같은 구조입니다.
 
-**평소 (권장)**
+**서버 관리자 계정 (docker 권한 있음)**
 
 ```bash
 docker exec -it meet-or-solo-postgres-prod sh -c \
   'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB"'
 ```
 
-**GUI 도구가 꼭 필요할 때 (임시)**
+**공동 운영자 계정 (docker 권한 없음)**
 
-1. `docker-compose.prod.yml`의 `ports` 주석을 풉니다(`127.0.0.1:25432:5432`). `0.0.0.0`이 아니라 **loopback 바인딩**입니다.
-2. `docker compose ... up -d postgres`
-3. 로컬 PC에서 SSH 터널을 엽니다.
+공동 운영자 SSH 계정에는 docker 그룹을 주지 않습니다. 같은 VM에 다른 프로젝트 컨테이너가 있어 docker 권한이 VM 전체 root 권한과 같기 때문입니다. 대신 meet-or-solo postgres 컨테이너의 `psql`만 여는 전용 명령 `meet-db`를 sudoers로 허용합니다.
 
-   ```bash
-   ssh -L 25432:127.0.0.1:25432 <SSH_USER>@<PROD_SERVER_HOST>
-   ```
+| 서버 파일 | 내용 |
+| --- | --- |
+| `/usr/local/bin/meet-db` | 인자 `dev`/`prod`만 받아 `meet-or-solo-postgres-<dev\|prod>` 컨테이너의 `psql`을 실행. root 소유, `755` |
+| `/etc/sudoers.d/<SSH_USER>-meet-db` | 해당 계정에 `meet-db dev`, `meet-db prod`만 NOPASSWD로 허용. `visudo -c`로 검사 후 적용 |
 
-4. **작업이 끝나면 주석을 다시 닫고 되돌립니다.**
+두 파일은 서버에만 두고 저장소에 커밋하지 않습니다.
+
+```bash
+# 개인 PC Git Bash에서 psql 바로 접속
+ssh -t <SSH_USER>@<PROD_SERVER_HOST> sudo meet-db prod
+ssh -t <SSH_USER>@<PROD_SERVER_HOST> sudo meet-db dev
+```
+
+**GUI 도구 (IntelliJ, DBeaver 등)**
+
+```bash
+# 터널을 연 채로 DB 도구에서 localhost:25432 (dev는 15432)로 접속
+ssh -N -L 25432:127.0.0.1:25432 <SSH_USER>@<PROD_SERVER_HOST>
+```
+
+DB 계정과 비밀번호는 운영 `.env`의 `POSTGRES_USER`/`POSTGRES_PASSWORD`이며 저장소나 문서에 적지 않고 개별로 전달합니다.
 
 Oracle Cloud Ingress에 `25432`를 열지 않습니다.
 
