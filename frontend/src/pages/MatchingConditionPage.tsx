@@ -81,6 +81,23 @@ export function checkInNavigationTarget(
   return festivalId !== null ? { to: '/check-in', state: { festivalId } } : { to: '/spots' };
 }
 
+/**
+ * 화면에 보여줄 희망 인원.
+ *
+ * 신청 form(IDLE·재신청)에서는 반드시 로컬 선택값을 보여준다. 예전에는 재신청 form에서 이전
+ * pool 값을 보여줘, 버튼을 눌러도 화면이 바뀌지 않았고(눌리지 않는 것처럼 보임) 신청은 화면과
+ * 다른 로컬 값으로 나갔다. 이전 값은 form을 열 때 로컬 상태에 한 번 채워 넣는다.
+ */
+export function displayedGroupSize(
+  showsEntryForm: boolean,
+  localGroupSize: 2 | 3 | 4,
+  poolGroupSize: 2 | 3 | 4 | undefined,
+  proposalGroupSize: number | undefined,
+): number {
+  if (showsEntryForm) return localGroupSize;
+  return poolGroupSize ?? proposalGroupSize ?? localGroupSize;
+}
+
 export function submitPoolEntry(
   enterPool: (
     festivalId: number,
@@ -141,6 +158,7 @@ export default function MatchingConditionPage() {
     state,
     isSubmitting,
     isRetryFormOpen,
+    retrySourcePoolId,
     refresh,
     beginRetry,
     enterPool,
@@ -161,6 +179,14 @@ export default function MatchingConditionPage() {
   const retryableTerminal = isRetryFormOpen
     && (state.status === 'CANCELLED' || state.status === 'EXPIRED' || state.status === 'COMPLETED');
   const terminalPoolFestivalId = retryableTerminal ? state.pool?.festivalId : null;
+  // 재신청 form을 열 때 이전 신청의 선택값을 한 번만 채운다. 이후에는 사용자가 바꾼 값이 기준이다.
+  const retrySeedPool = retrySourcePoolId !== null && state.pool?.poolId === retrySourcePoolId ? state.pool : null;
+  useEffect(() => {
+    if (!retrySeedPool) return;
+    setGroupSize(retrySeedPool.preferredGroupSize);
+    setAllowMinimum(retrySeedPool.allowMinimumTwo);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- form을 여는 순간(pool id)에만 채운다
+  }, [retrySeedPool?.poolId]);
   // 실제 GPS 체크인 조회 결과가 있으면 그것이 navigation state/개발 fallback보다 우선한다 —
   // 새로고침이나 다른 경로로 들어와도 실제 체크인 상태를 반영해야 한다.
   const navigationFestivalId = resolveFestivalId(location.state, terminalPoolFestivalId);
@@ -315,12 +341,12 @@ export default function MatchingConditionPage() {
           error={state.error}
           isRetryFormOpen={isRetryFormOpen}
           group={state.group}
-          groupSize={
-            retryableTerminal
-              ? state.pool?.preferredGroupSize ?? groupSize
-              : state.status === 'IDLE' ? groupSize
-              : state.pool?.preferredGroupSize ?? state.proposal?.targetGroupSize ?? groupSize
-          }
+          groupSize={displayedGroupSize(
+            retryableTerminal || state.status === 'IDLE',
+            groupSize,
+            state.pool?.preferredGroupSize,
+            state.proposal?.targetGroupSize,
+          )}
           allowMinimum={allowMinimum}
           hasFestival={hasFestival}
           currentCheckin={currentCheckin}
