@@ -695,16 +695,6 @@ public class Member {
         return isDemoVisitor() && !now.isBefore(demoExpiresAt);
     }
 
-    /** [상태 초기화하기]로 이 체험자를 닫는다. 같은 기기의 새 계정이 이어받는다. */
-    public void expireDemoVisitor(OffsetDateTime now) {
-        if (!isDemoVisitor()) {
-            throw new IllegalStateException("체험자만 만료시킬 수 있습니다.");
-        }
-        if (now.isBefore(demoExpiresAt)) {
-            this.demoExpiresAt = now;
-        }
-    }
-
     /**
      * 테스트 계정 지정·해제. 바뀐 경우에만 {@code true}를 반환한다.
      *

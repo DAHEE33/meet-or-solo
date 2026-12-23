@@ -7,6 +7,7 @@ import com.survey.meetorsolo.domain.member.entity.Member;
 import com.survey.meetorsolo.domain.member.repository.MemberRepository;
 import com.survey.meetorsolo.global.error.ErrorCode;
 import com.survey.meetorsolo.global.exception.BusinessException;
+import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -24,9 +25,8 @@ import org.springframework.transaction.annotation.Transactional;
 /**
  * 심사용 체험 계정 발급과 [상태 초기화하기](docs/33 5.1, 5.3).
  *
- * <p>상태 초기화는 지금 계정의 상태를 하나씩 되돌리지 않고 <b>새 체험 계정을 발급</b>한다.
- * 되돌리는 방식은 기능이 늘 때마다 빠뜨리는 상태가 생기지만, 새 계정에는 구조상 남은 상태가
- * 없어 "처음 로그인한 것과 같다"가 항상 보장된다. 이전 계정은 즉시 만료돼 로그인할 수 없다.
+ * <p>상태 초기화는 <b>계정과 프로필을 그대로 두고 매칭에 관련된 상태만</b> 처음으로 되돌린다
+ * (2026-12-23 결정). 심사위원이 프로필 입력을 다시 하지 않고 축제 체크인부터 다시 해 볼 수 있게 한다.
  */
 @Service
 public class DemoAccountService {
@@ -36,6 +36,8 @@ public class DemoAccountService {
     /** 닉네임 규칙(2~12자, 한글·영문·숫자)에 맞춘다. 가입 화면에서 그대로 제출해도 통과해야 한다. */
     private static final String NICKNAME_PREFIX = "체험자";
     private static final Duration RATE_WINDOW = Duration.ofHours(1);
+    /** 가입 시 기본 매너온도. V1의 {@code members.manner_temperature} 기본값과 같다. */
+    private static final BigDecimal DEFAULT_MANNER_TEMPERATURE = new BigDecimal("36.50");
 
     private final DemoProperties properties;
     private final MemberRepository members;
@@ -81,13 +83,20 @@ public class DemoAccountService {
     }
 
     /**
-     * [상태 초기화하기]. 지금 체험자를 닫고 같은 기기로 새 체험자를 발급해 로그인한다.
+     * [상태 초기화하기]. 같은 계정으로 매칭·상태방·체크인을 처음 상태로 되돌린다.
      *
-     * <p>이전 계정의 진행 중 매칭은 패널티 없이 닫는다. 그대로 두면 함께 묶인 가상 참가자가 다음
-     * 신청에 쓰이지 못한다.
+     * <ul>
+     *   <li>진행 중인 매칭·제안·상태방과 체크인을 패널티 없이 닫는다. 함께 묶인 가상 참가자도 풀려나
+     *       다음 신청에 쓰인다.</li>
+     *   <li>쿨타임과 상대 제외 기록을 지운다. 체험 계정은 쿨타임을 받지 않지만 기록이 남으면 일반
+     *       회원으로 바뀌었을 때처럼 오해할 여지가 생긴다.</li>
+     *   <li>매너온도를 기본값으로 되돌린다.</li>
+     * </ul>
+     *
+     * <p>닉네임·여행 스타일 같은 프로필, 로그인 세션, 남은 체험 시간은 그대로다.
      */
     @Transactional
-    public AuthTokenResponse reset(long memberId, String clientIp) {
+    public DemoResetResult reset(long memberId) {
         requireEnabled();
         OffsetDateTime now = OffsetDateTime.now(clock);
         Member current = members.findByIdForUpdate(memberId)
@@ -99,12 +108,16 @@ public class DemoAccountService {
             throw new BusinessException(ErrorCode.DEMO_ACCOUNT_EXPIRED);
         }
         matchingCleaner.close(memberId, now);
-        authService.revokeSession(memberId);
-        current.expireDemoVisitor(now);
-        // 동시 상한을 세기 전에 이전 계정의 만료를 DB에 반영한다. 반영 전이면 상한 근처에서
-        // 초기화가 자기 자신 때문에 거절된다.
-        members.saveAndFlush(current);
-        return authService.issueSession(issue(current.getDemoDeviceId(), clientIp, now));
+        jdbc.update("UPDATE match_cooldowns SET status = 'CANCELLED' WHERE member_id = ? AND status = 'ACTIVE'",
+                memberId);
+        jdbc.update("DELETE FROM match_opponent_exclusions WHERE lower_member_id = ? OR higher_member_id = ?",
+                memberId, memberId);
+        jdbc.update("UPDATE members SET manner_temperature = ?, updated_at = ? WHERE id = ?",
+                DEFAULT_MANNER_TEMPERATURE, now, memberId);
+        return new DemoResetResult(current.getStatus());
+    }
+
+    public record DemoResetResult(String memberStatus) {
     }
 
     private Member issue(String deviceId, String clientIp, OffsetDateTime now) {

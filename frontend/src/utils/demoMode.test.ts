@@ -37,7 +37,7 @@ describe('showsDemoBanner', () => {
 });
 
 describe('demoLandingPath', () => {
-  it('새 체험 계정은 프로필 입력부터 시작한다', () => {
+  it('프로필을 입력하기 전이면 입력부터, 입력했으면 홈에서 시작한다', () => {
     expect(demoLandingPath('PROFILE_REQUIRED')).toBe('/signup');
     expect(demoLandingPath('ACTIVE')).toBe('/');
   });

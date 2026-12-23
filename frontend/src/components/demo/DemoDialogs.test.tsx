@@ -40,9 +40,11 @@ describe('DemoResetDialog', () => {
     expect(renderToStaticMarkup(<DemoResetDialog open={false} onClose={noop} />)).toBe('');
   });
 
-  it('무엇이 지워지는지 알리고 취소와 초기화를 고르게 한다', () => {
+  it('무엇이 정리되고 프로필은 남는다는 것을 알리고 취소와 초기화를 고르게 한다', () => {
     const markup = renderToStaticMarkup(<DemoResetDialog open onClose={noop} />);
-    expect(markup).toContain('진행 중인 매칭과 체크인, 입력한 프로필이 모두 지워지고');
+    expect(markup).toContain('진행 중인 매칭과 상태방, 체크인이 모두 정리되고');
+    expect(markup).toContain('프로필은 그대로 유지돼요');
+    expect(markup).not.toContain('프로필 입력부터');
     expect(markup).toContain('취소');
     expect(markup).toContain('초기화하기');
   });

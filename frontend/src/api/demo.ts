@@ -14,11 +14,11 @@ export const demoApi = {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ deviceId }),
     }),
-  /** [상태 초기화하기]. 서버가 지금 계정을 닫고 같은 기기로 새 체험 계정을 발급한다. */
+  /** [상태 초기화하기]. 같은 계정으로 매칭·상태방·체크인을 처음 상태로 되돌린다. */
   reset: () => apiClient<DemoSession>('/api/demo/reset', { method: 'POST' }),
 };
 
-/** 체험 로그인·초기화 뒤 이동할 화면. 새 계정은 프로필 입력부터 시작한다. */
+/** 체험 로그인·초기화 뒤 이동할 화면. 프로필을 아직 입력하지 않았으면 입력부터 시작한다. */
 export function demoLandingPath(memberStatus: string): string {
   return memberStatus === 'PROFILE_REQUIRED' ? '/signup' : '/';
 }

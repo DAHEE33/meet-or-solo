@@ -34,7 +34,7 @@ class DemoAccountServiceTest {
 
         assertThat(service.enabled()).isFalse();
         assertError(() -> service.login(DEVICE, "203.0.113.7"), ErrorCode.DEMO_LOGIN_DISABLED);
-        assertError(() -> service.reset(1L, "203.0.113.7"), ErrorCode.DEMO_LOGIN_DISABLED);
+        assertError(() -> service.reset(1L), ErrorCode.DEMO_LOGIN_DISABLED);
         verifyNoInteractions(members, authService, cleaner, jdbc);
     }
 
