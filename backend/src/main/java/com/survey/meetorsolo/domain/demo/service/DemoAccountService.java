@@ -88,8 +88,8 @@ public class DemoAccountService {
      * <ul>
      *   <li>진행 중인 매칭·제안·상태방과 체크인을 패널티 없이 닫는다. 함께 묶인 가상 참가자도 풀려나
      *       다음 신청에 쓰인다.</li>
-     *   <li>쿨타임과 상대 제외 기록을 지운다. 체험 계정은 쿨타임을 받지 않지만 기록이 남으면 일반
-     *       회원으로 바뀌었을 때처럼 오해할 여지가 생긴다.</li>
+     *   <li>체험자도 일반 회원과 똑같이 받는 제한을 되돌린다. 쿨타임 해제, 상대 제외·패널티 기록 삭제,
+     *       패널티 점수 0, 만남 완료 잠금 해제({@code demo_reset_at}).</li>
      *   <li>매너온도를 기본값으로 되돌린다.</li>
      * </ul>
      *
@@ -112,8 +112,14 @@ public class DemoAccountService {
                 memberId);
         jdbc.update("DELETE FROM match_opponent_exclusions WHERE lower_member_id = ? OR higher_member_id = ?",
                 memberId, memberId);
-        jdbc.update("UPDATE members SET manner_temperature = ?, updated_at = ? WHERE id = ?",
-                DEFAULT_MANNER_TEMPERATURE, now, memberId);
+        // 상태방 취소·노쇼 쿨타임은 하루 누적 횟수로 길어진다. 초기화 뒤 첫 취소는 다시 첫 단계여야 한다.
+        jdbc.update("DELETE FROM match_penalty_events WHERE member_id = ?", memberId);
+        // demo_reset_at 이전 만남은 완료 잠금 판정에서 빠진다(MatchGroupRepository).
+        jdbc.update("""
+                UPDATE members
+                SET manner_temperature = ?, penalty_score = 0, demo_reset_at = ?, updated_at = ?
+                WHERE id = ?
+                """, DEFAULT_MANNER_TEMPERATURE, now, now, memberId);
         return new DemoResetResult(current.getStatus());
     }
 

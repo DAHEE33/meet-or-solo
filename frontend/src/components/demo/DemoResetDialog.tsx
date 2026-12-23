@@ -42,8 +42,8 @@ export default function DemoResetDialog({ open, onClose, navigate = (path) => wi
       >
         <h2 id="demo-reset-title" className="text-[18px] font-bold text-ink">상태를 초기화할까요?</h2>
         <p className="mt-2 text-[14px] leading-relaxed text-ink/70">
-          진행 중인 매칭과 상태방, 체크인이 모두 정리되고 처음부터 다시 매칭할 수 있어요.
-          프로필은 그대로 유지돼요.
+          진행 중인 매칭과 상태방, 체크인이 모두 정리되고 대기시간과 매너온도도 처음으로 돌아가요.
+          바로 다시 매칭할 수 있고, 프로필은 그대로 유지돼요.
         </p>
         {errorMessage && (
           <p role="alert" className="mt-4 rounded-2xl bg-coral/10 px-4 py-3 text-sm text-coral">

@@ -94,7 +94,7 @@ public class MatchingQueryService {
     public MatchingRestrictionResponse restrictions(long memberId) {
         Member member = requireMember(memberId);
         OffsetDateTime now = OffsetDateTime.now(clock);
-        if (member.isDemo()) {
+        if (member.isDemoVirtual()) {
             return MatchingRestrictionResponse.unrestricted(
                     member.getPenaltyScore(), member.getMannerTemperature(), now);
         }
