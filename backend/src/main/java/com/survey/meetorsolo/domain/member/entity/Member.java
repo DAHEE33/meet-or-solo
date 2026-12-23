@@ -242,6 +242,18 @@ public class Member {
         return member;
     }
 
+    /**
+     * 체험 매칭에 함께 들어가는 가상 참가자(docs/33 5.5). 로그인하지 않으며 서버가 사람 역할만
+     * 대신한다. 프로필 입력 없이 바로 매칭에 들어갈 수 있도록 {@code ACTIVE}로 만든다.
+     */
+    public static Member createDemoVirtual(String providerUserId, String nickname) {
+        Member member = new Member(PROVIDER_DEMO, providerUserId, null, nickname, null);
+        member.demoKind = DEMO_KIND_VIRTUAL;
+        member.status = STATUS_ACTIVE;
+        member.testAccount = true;
+        return member;
+    }
+
     private static Member createSocialMember(
             String provider,
             String providerUserId,

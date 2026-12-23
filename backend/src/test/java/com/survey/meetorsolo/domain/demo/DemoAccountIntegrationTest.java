@@ -10,10 +10,15 @@ import com.survey.meetorsolo.domain.content.support.ContentTarget;
 import com.survey.meetorsolo.domain.content.support.ContentTargetType;
 import com.survey.meetorsolo.domain.demo.service.DemoAccountService;
 import com.survey.meetorsolo.domain.demo.service.DemoExpiryCleanupService;
+import com.survey.meetorsolo.domain.demo.service.DemoPartnerAutomationService;
+import com.survey.meetorsolo.domain.demo.service.DemoVirtualParticipantBootstrap;
 import com.survey.meetorsolo.domain.demo.service.DemoWriteGuard;
 import com.survey.meetorsolo.domain.matching.dto.MatchPoolEntryRequest;
+import com.survey.meetorsolo.domain.matching.dto.MatchProposalActionRequest;
 import com.survey.meetorsolo.domain.matching.dto.MatchingRestrictionResponse;
+import com.survey.meetorsolo.domain.matching.service.MatchPoolCancellationService;
 import com.survey.meetorsolo.domain.matching.service.MatchPoolEntryService;
+import com.survey.meetorsolo.domain.matching.service.MatchProposalActionService;
 import com.survey.meetorsolo.domain.matching.service.MatchingOrchestrationResult;
 import com.survey.meetorsolo.domain.matching.service.MatchingOrchestrationService;
 import com.survey.meetorsolo.domain.matching.service.MatchingQueryService;
@@ -32,6 +37,8 @@ import java.util.UUID;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
@@ -92,6 +99,10 @@ class DemoAccountIntegrationTest {
 
     @Autowired DemoAccountService demoAccounts;
     @Autowired DemoExpiryCleanupService expiryCleanup;
+    @Autowired DemoVirtualParticipantBootstrap partnerBootstrap;
+    @Autowired DemoPartnerAutomationService partnerAutomation;
+    @Autowired MatchProposalActionService proposalActions;
+    @Autowired MatchPoolCancellationService poolCancellation;
     @Autowired DemoWriteGuard writeGuard;
     @Autowired AuthService authService;
     @Autowired MemberAccessPolicy accessPolicy;
@@ -106,6 +117,8 @@ class DemoAccountIntegrationTest {
     @BeforeEach
     void resetScenario() {
         clock.reset(BASE_TIME.toInstant());
+        // fixture가 members를 비우므로 가상 참가자 9명을 다시 준비한다.
+        partnerBootstrap.ensureParticipants();
         jdbc.update("DELETE FROM match_attempt_members");
         jdbc.update("DELETE FROM match_proposals");
         jdbc.update("DELETE FROM match_attempts");
@@ -262,15 +275,16 @@ class DemoAccountIntegrationTest {
         jdbc.update("INSERT INTO member_travel_styles (member_id, style_code) VALUES (?, 'FOOD')", visitorId);
         OffsetDateTime expiresAt = jdbc.queryForObject(
                 "SELECT demo_expires_at FROM members WHERE id = ?", OffsetDateTime.class, visitorId);
-        markVirtual(VIRTUAL_A, VIRTUAL_B);
         enter(visitorId, 3);
-        enter(VIRTUAL_A, 3);
-        enter(VIRTUAL_B, 3);
+        List<Long> partners = partnersOf(visitorId);
+        assertThat(partners).as("가상 참가자 2명이 함께 들어온다").hasSize(2);
+        long partnerA = partners.get(0);
         enter(REGULAR_A, 3);
         clock.advance(Duration.ofSeconds(11));
         MatchingOrchestrationResult proposed = orchestration.runTick();
         assertThat(attemptMembers(proposed.createdAttemptIds()))
-                .containsExactly(List.of(VIRTUAL_A, VIRTUAL_B, visitorId).stream().sorted().toList());
+                .containsExactly(java.util.stream.Stream.concat(partners.stream(), java.util.stream.Stream.of(visitorId))
+                        .sorted().toList());
         long attemptId = proposed.createdAttemptIds().get(0);
         // 체험 중에 생긴 대기 시간·거절 기록·온도 변화.
         jdbc.update("""
@@ -283,8 +297,8 @@ class DemoAccountIntegrationTest {
                 SELECT ?, ?, c1.id, c2.id, p.id, ?, ?
                 FROM festival_checkins c1, festival_checkins c2, match_proposals p
                 WHERE c1.member_id = ? AND c2.member_id = ? AND p.attempt_id = ? LIMIT 1
-                """, Math.min(visitorId, VIRTUAL_A), Math.max(visitorId, VIRTUAL_A), visitorId, BASE_TIME,
-                Math.min(visitorId, VIRTUAL_A), Math.max(visitorId, VIRTUAL_A), attemptId);
+                """, Math.min(visitorId, partnerA), Math.max(visitorId, partnerA), visitorId, BASE_TIME,
+                Math.min(visitorId, partnerA), Math.max(visitorId, partnerA), attemptId);
         assertThat(count("SELECT count(*) FROM match_opponent_exclusions")).as("준비 확인").isOne();
         jdbc.update("UPDATE members SET manner_temperature = 31.00 WHERE id = ?", visitorId);
         int penaltiesBefore = count("SELECT count(*) FROM match_penalty_events");
@@ -314,8 +328,7 @@ class DemoAccountIntegrationTest {
         assertThat(count("SELECT count(*) FROM match_proposals WHERE attempt_id = ? AND status = 'SENT'",
                 attemptId)).isZero();
         assertThat(poolStatus(visitorId)).isEqualTo("CANCELLED");
-        assertThat(poolStatus(VIRTUAL_A)).isEqualTo("CANCELLED");
-        assertThat(poolStatus(VIRTUAL_B)).isEqualTo("CANCELLED");
+        partners.forEach(partner -> assertThat(poolStatus(partner)).isEqualTo("CANCELLED"));
         assertThat(count("SELECT count(*) FROM festival_checkins WHERE member_id = ? AND status = 'ACTIVE'",
                 visitorId)).isZero();
 
@@ -379,12 +392,11 @@ class DemoAccountIntegrationTest {
         assertThat(matchingQuery.restrictions(visitorId).completionLock().active()).isFalse();
         assertThat(jdbc.queryForObject("SELECT status FROM match_groups WHERE id = ?", String.class, groupId))
                 .as("만남 이력은 지우지 않는다").isEqualTo("COMPLETED");
-        activateWithCheckin(visitorId);
-        enter(visitorId, 2);
-
         // 가상 참가자는 같은 만남을 했어도 잠기지 않는다. 다음 체험자 매칭에 바로 들어가야 한다.
         // fixture가 체크인을 넣어 둔 회원이다.
         enter(VIRTUAL_A, 2);
+        activateWithCheckin(visitorId);
+        enter(visitorId, 2);
     }
 
     @Test
@@ -434,7 +446,156 @@ class DemoAccountIntegrationTest {
         assertThat(expiryCleanup.closeExpired(100)).isOne();
 
         assertThat(poolStatus(visitor.memberId())).isEqualTo("CANCELLED");
+        assertThat(count("SELECT count(*) FROM match_pools WHERE demo_host_member_id = ? AND status = 'WAITING'",
+                visitor.memberId())).as("함께 들어온 가상 참가자도 놓아 준다").isZero();
         assertThat(expiryCleanup.closeExpired(100)).as("멱등").isZero();
+    }
+
+    // ---- 가상 참가자(docs/33 5.5) ----
+
+    @ParameterizedTest
+    @ValueSource(ints = {2, 3, 4})
+    void 체험자가_신청하면_희망_인원에_맞춰_가상_참가자가_들어와_함께_매칭된다(int groupSize) {
+        long visitorId = activeVisitor();
+
+        enter(visitorId, groupSize);
+
+        List<Long> partners = partnersOf(visitorId);
+        assertThat(partners).hasSize(groupSize - 1);
+        assertThat(count("SELECT count(DISTINCT collect_window_id) FROM match_pools WHERE member_id = ? "
+                + "OR demo_host_member_id = ?", visitorId, visitorId)).as("같은 수집 구간").isOne();
+        assertThat(count("SELECT count(*) FROM festival_checkins c JOIN match_pools p ON p.checkin_id = c.id "
+                + "WHERE p.demo_host_member_id = ? AND c.festival_id = ? AND c.status = 'ACTIVE'",
+                visitorId, FESTIVAL)).as("같은 축제에 새로 체크인").isEqualTo(groupSize - 1);
+
+        clock.advance(Duration.ofSeconds(11));
+        MatchingOrchestrationResult result = orchestration.runTick();
+
+        assertThat(attemptMembers(result.createdAttemptIds())).containsExactly(
+                java.util.stream.Stream.concat(partners.stream(), java.util.stream.Stream.of(visitorId))
+                        .sorted().toList());
+    }
+
+    @Test
+    void 가상_참가자는_제안을_자동_수락하고_그룹_확정_10초_뒤_도착한다() {
+        long visitorId = activeVisitor();
+        enter(visitorId, 3);
+        List<Long> partners = partnersOf(visitorId);
+        clock.advance(Duration.ofSeconds(11));
+        long attemptId = orchestration.runTick().createdAttemptIds().get(0);
+
+        partnerAutomation.respondToProposals();
+        assertThat(count("SELECT count(*) FROM match_proposals WHERE attempt_id = ? AND status = 'ACCEPTED'",
+                attemptId)).as("가상 참가자 2명 수락").isEqualTo(2);
+        assertThat(proposalStatus(attemptId, visitorId)).as("체험자는 직접 고른다").isEqualTo("SENT");
+
+        proposalActions.respond(visitorId, proposalId(attemptId, visitorId), MatchProposalActionRequest.Action.ACCEPT);
+        long groupId = groupOf(visitorId);
+
+        clock.advance(Duration.ofSeconds(9));
+        partnerAutomation.arriveDueMembers();
+        assertThat(arrivedCount(groupId)).as("10초 전에는 도착하지 않는다").isZero();
+
+        clock.advance(Duration.ofSeconds(1));
+        partnerAutomation.arriveDueMembers();
+        assertThat(jdbc.queryForList("SELECT member_id FROM match_group_members WHERE group_id = ? "
+                + "AND status = 'ARRIVED' ORDER BY member_id", Long.class, groupId)).isEqualTo(partners);
+        assertThat(count("SELECT count(*) FROM match_group_members WHERE group_id = ? AND member_id = ? "
+                + "AND status = 'JOINED'", groupId, visitorId)).as("체험자는 직접 도착한다").isOne();
+    }
+
+    @Test
+    void 체험자가_거절하고_다시_신청하면_새로_들어온_가상_참가자와_다시_매칭된다() {
+        long visitorId = activeVisitor();
+        enter(visitorId, 3);
+        clock.advance(Duration.ofSeconds(11));
+        long attemptId = orchestration.runTick().createdAttemptIds().get(0);
+        partnerAutomation.respondToProposals();
+
+        proposalActions.respond(visitorId, proposalId(attemptId, visitorId), MatchProposalActionRequest.Action.REJECT);
+        partnerAutomation.releaseOrphanPools();
+
+        assertThat(count("SELECT count(*) FROM match_groups")).as("가상 참가자끼리 진행하지 않는다").isZero();
+        assertThat(count("SELECT count(*) FROM match_pools WHERE status IN ('WAITING', 'LOCKED', 'PROPOSED') "
+                + "AND member_id IN (SELECT id FROM members WHERE demo_kind = 'VIRTUAL')")).as("모두 풀려난다").isZero();
+
+        // 거절 쿨타임이 끝났다고 보고 같은 체크인으로 다시 신청한다.
+        jdbc.update("UPDATE match_cooldowns SET status = 'CANCELLED' WHERE member_id = ?", visitorId);
+        clock.advance(Duration.ofSeconds(5));
+        enter(visitorId, 3);
+        clock.advance(Duration.ofSeconds(11));
+        MatchingOrchestrationResult again = orchestration.runTick();
+
+        assertThat(again.createdAttemptIds()).as("거절 제외는 예전 체크인에만 걸린다").hasSize(1);
+        assertThat(attemptMembers(again.createdAttemptIds()).get(0)).contains(visitorId).hasSize(3);
+    }
+
+    @Test
+    void 체험자가_탐색을_취소하면_가상_참가자끼리_묶이지_않고_풀려난다() {
+        long visitorId = activeVisitor();
+        enter(visitorId, 3);
+        poolCancellation.cancel(visitorId);
+        clock.advance(Duration.ofSeconds(11));
+
+        MatchingOrchestrationResult result = orchestration.runTick();
+
+        assertThat(result.createdAttemptIds()).as("가상 참가자만 남은 구간은 조합하지 않는다").isEmpty();
+        assertThat(result.failedGroupCount()).isZero();
+        partnerAutomation.releaseOrphanPools();
+        assertThat(count("SELECT count(*) FROM match_pools WHERE demo_host_member_id = ? AND status = 'WAITING'",
+                visitorId)).isZero();
+    }
+
+    @Test
+    void 두_체험자가_함께_신청해도_각자의_가상_참가자와만_묶인다() {
+        long first = activeVisitor();
+        long second = activeVisitor();
+        enter(first, 3);
+        enter(second, 3);
+        clock.advance(Duration.ofSeconds(11));
+
+        MatchingOrchestrationResult result = orchestration.runTick();
+
+        assertThat(result.createdAttemptIds()).hasSize(2);
+        for (List<Long> members : attemptMembers(result.createdAttemptIds())) {
+            long visitor = members.contains(first) ? first : second;
+            assertThat(members).as("다른 체험자와 섞이지 않는다").doesNotContain(visitor == first ? second : first);
+            members.stream().filter(member -> member != visitor).forEach(member -> assertThat(count(
+                    "SELECT count(*) FROM match_pools WHERE member_id = ? AND demo_host_member_id = ?",
+                    member, visitor)).isOne());
+        }
+    }
+
+    @Test
+    void 가상_참가자가_모자라면_체험자의_신청도_되돌리고_잠시_후_다시_안내한다() {
+        long visitorId = activeVisitor();
+        // 9명 중 1명만 남긴다(나머지는 다른 체험 매칭에 들어가 있다고 본다). 3인 신청에는 2명이 필요하다.
+        jdbc.update("UPDATE members SET demo_kind = NULL WHERE demo_kind = 'VIRTUAL' AND provider_user_id <> 'virtual-01'");
+
+        assertDemoError(() -> enter(visitorId, 3), ErrorCode.DEMO_PARTNERS_BUSY);
+
+        assertThat(count("SELECT count(*) FROM match_pools WHERE member_id = ?", visitorId)).isZero();
+        enter(visitorId, 2);
+        assertThat(partnersOf(visitorId)).hasSize(1);
+    }
+
+    @Test
+    void 일반_회원의_신청에는_가상_참가자가_반응하지_않는다() {
+        enter(REGULAR_A, 3);
+
+        assertThat(count("SELECT count(*) FROM match_pools WHERE member_id IN "
+                + "(SELECT id FROM members WHERE demo_kind = 'VIRTUAL')")).isZero();
+    }
+
+    @Test
+    void 상태_초기화는_대기_중인_가상_참가자도_놓아_준다() {
+        long visitorId = activeVisitor();
+        enter(visitorId, 4);
+
+        demoAccounts.reset(visitorId);
+
+        assertThat(count("SELECT count(*) FROM match_pools WHERE demo_host_member_id = ? AND status = 'WAITING'",
+                visitorId)).isZero();
     }
 
     // ---- 글쓰기 차단 ----
@@ -503,6 +664,38 @@ class DemoAccountIntegrationTest {
                         "SELECT member_id FROM match_attempt_members WHERE attempt_id = ? ORDER BY member_id",
                         Long.class, attemptId))
                 .toList();
+    }
+
+    /** 프로필을 마치고 축제에 체크인한 체험자. 기기마다 새 계정이 생긴다. */
+    private long activeVisitor() {
+        long visitorId = demoAccounts.login(device(), "198.51.100." + (int) (Math.random() * 200)).memberId();
+        activateWithCheckin(visitorId);
+        return visitorId;
+    }
+
+    private long proposalId(long attemptId, long memberId) {
+        return jdbc.queryForObject("SELECT id FROM match_proposals WHERE attempt_id = ? AND member_id = ?",
+                Long.class, attemptId, memberId);
+    }
+
+    private String proposalStatus(long attemptId, long memberId) {
+        return jdbc.queryForObject("SELECT status FROM match_proposals WHERE attempt_id = ? AND member_id = ?",
+                String.class, attemptId, memberId);
+    }
+
+    private long groupOf(long memberId) {
+        return jdbc.queryForObject("SELECT group_id FROM match_group_members WHERE member_id = ?",
+                Long.class, memberId);
+    }
+
+    private int arrivedCount(long groupId) {
+        return count("SELECT count(*) FROM match_group_members WHERE group_id = ? AND status = 'ARRIVED'", groupId);
+    }
+
+    /** 이 체험자를 위해 들어온 가상 참가자. */
+    private List<Long> partnersOf(long visitorId) {
+        return jdbc.queryForList("SELECT member_id FROM match_pools WHERE demo_host_member_id = ? AND status = 'WAITING' "
+                + "ORDER BY member_id", Long.class, visitorId);
     }
 
     private String poolStatus(long memberId) {

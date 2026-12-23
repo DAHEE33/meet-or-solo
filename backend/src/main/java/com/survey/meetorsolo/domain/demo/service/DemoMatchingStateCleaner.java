@@ -57,9 +57,9 @@ public class DemoMatchingStateCleaner {
                 UPDATE match_pools SET status = 'CANCELLED', updated_at = ?
                 WHERE status IN ('WAITING', 'LOCKED', 'PROPOSED')
                   AND member_id IN (%s)
-                  AND (member_id = ? OR member_id IN (
+                  AND (member_id = ? OR demo_host_member_id = ? OR member_id IN (
                       SELECT am.member_id FROM match_attempt_members am WHERE am.attempt_id IN (%s)))
-                """.formatted(DEMO_MEMBERS, OPEN_ATTEMPTS), now, memberId, memberId);
+                """.formatted(DEMO_MEMBERS, OPEN_ATTEMPTS), now, memberId, memberId, memberId);
         jdbc.update("""
                 UPDATE match_attempts SET status = 'CANCELLED', updated_at = ?
                 WHERE id IN (%s)

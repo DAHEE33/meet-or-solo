@@ -89,7 +89,7 @@ class MatchingOrchestrationServiceTest {
 
     @Test void 정상_평가는_release_뒤에_구간을_종결한다() {
         givenSingleWindowWithCandidates();
-        when(composer.compose(any(), any())).thenReturn(List.of());
+        when(composer.compose(any(), any(), any())).thenReturn(List.of());
 
         service.runTick();
 
@@ -106,7 +106,7 @@ class MatchingOrchestrationServiceTest {
         givenSingleWindowWithCandidates();
         MatchGroupCombination first = mock(MatchGroupCombination.class);
         MatchGroupCombination second = mock(MatchGroupCombination.class);
-        when(composer.compose(any(), any())).thenReturn(List.of(first, second));
+        when(composer.compose(any(), any(), any())).thenReturn(List.of(first, second));
         when(first.candidates()).thenReturn(List.of());
         when(creation.createInitial(eq(first), eq(WINDOW_TOKEN), eq(NOW), any()))
                 .thenThrow(new IllegalStateException("group failed"));
