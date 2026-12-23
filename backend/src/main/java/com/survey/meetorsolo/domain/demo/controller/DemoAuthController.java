@@ -64,16 +64,16 @@ public class DemoAuthController {
         return withSession(demoAccounts.login(request.deviceId(), servletRequest.getRemoteAddr()));
     }
 
+    /** 같은 계정의 매칭 상태만 되돌리므로 session은 그대로 둔다. */
     @PostMapping("/api/demo/reset")
-    public ResponseEntity<ApiResponse<DemoSessionResponse>> reset(
-            @CookieValue(name = ACCESS_TOKEN_COOKIE, required = false) String accessToken,
-            HttpServletRequest servletRequest
+    public ApiResponse<DemoSessionResponse> reset(
+            @CookieValue(name = ACCESS_TOKEN_COOKIE, required = false) String accessToken
     ) {
         if (accessToken == null || accessToken.isBlank()) {
             throw new BusinessException(ErrorCode.UNAUTHORIZED);
         }
         long memberId = jwtProvider.getMemberIdFromAccessToken(accessToken);
-        return withSession(demoAccounts.reset(memberId, servletRequest.getRemoteAddr()));
+        return ApiResponse.success(new DemoSessionResponse(demoAccounts.reset(memberId).memberStatus()));
     }
 
     /** token은 HttpOnly cookie로만 보낸다. body에는 다음 화면을 고를 상태만 담는다. */

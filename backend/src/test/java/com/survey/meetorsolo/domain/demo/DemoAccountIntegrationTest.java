@@ -255,11 +255,13 @@ class DemoAccountIntegrationTest {
     // ---- 상태 초기화하기 ----
 
     @Test
-    void 상태_초기화는_새_계정을_발급하고_이전_계정의_매칭을_패널티_없이_닫는다() {
-        String device = device();
-        AuthTokenResponse visitor = demoAccounts.login(device, IP);
+    void 상태_초기화는_같은_계정과_프로필을_두고_매칭_상태만_처음으로_되돌린다() {
+        AuthTokenResponse visitor = demoAccounts.login(device(), IP);
         long visitorId = visitor.memberId();
         activateWithCheckin(visitorId);
+        jdbc.update("INSERT INTO member_travel_styles (member_id, style_code) VALUES (?, 'FOOD')", visitorId);
+        OffsetDateTime expiresAt = jdbc.queryForObject(
+                "SELECT demo_expires_at FROM members WHERE id = ?", OffsetDateTime.class, visitorId);
         markVirtual(VIRTUAL_A, VIRTUAL_B);
         enter(visitorId, 3);
         enter(VIRTUAL_A, 3);
@@ -270,24 +272,43 @@ class DemoAccountIntegrationTest {
         assertThat(attemptMembers(proposed.createdAttemptIds()))
                 .containsExactly(List.of(VIRTUAL_A, VIRTUAL_B, visitorId).stream().sorted().toList());
         long attemptId = proposed.createdAttemptIds().get(0);
-        int cooldownsBefore = count("SELECT count(*) FROM match_cooldowns");
+        // 체험 중에 생긴 대기 시간·거절 기록·온도 변화.
+        jdbc.update("""
+                INSERT INTO match_cooldowns (member_id, reason, status, starts_at, expires_at, created_at)
+                VALUES (?, 'REJECT', 'ACTIVE', ?, ?, ?)
+                """, visitorId, BASE_TIME, BASE_TIME.plusMinutes(10), BASE_TIME);
+        jdbc.update("""
+                INSERT INTO match_opponent_exclusions (lower_member_id, higher_member_id, lower_checkin_id,
+                    higher_checkin_id, source_proposal_id, rejected_by_member_id, created_at)
+                SELECT ?, ?, c1.id, c2.id, p.id, ?, ?
+                FROM festival_checkins c1, festival_checkins c2, match_proposals p
+                WHERE c1.member_id = ? AND c2.member_id = ? AND p.attempt_id = ? LIMIT 1
+                """, Math.min(visitorId, VIRTUAL_A), Math.max(visitorId, VIRTUAL_A), visitorId, BASE_TIME,
+                Math.min(visitorId, VIRTUAL_A), Math.max(visitorId, VIRTUAL_A), attemptId);
+        assertThat(count("SELECT count(*) FROM match_opponent_exclusions")).as("준비 확인").isOne();
+        jdbc.update("UPDATE members SET manner_temperature = 31.00 WHERE id = ?", visitorId);
         int penaltiesBefore = count("SELECT count(*) FROM match_penalty_events");
 
-        AuthTokenResponse fresh = demoAccounts.reset(visitorId, IP);
+        var result = demoAccounts.reset(visitorId);
 
-        // 새 계정: 처음 로그인한 것과 같다.
-        assertThat(fresh.memberId()).isNotEqualTo(visitorId);
-        assertThat(fresh.memberStatus()).isEqualTo("PROFILE_REQUIRED");
-        assertThat(jdbc.queryForObject("SELECT demo_device_id FROM members WHERE id = ?",
-                String.class, fresh.memberId())).isEqualTo(device);
-        assertThat(demoAccounts.login(device, IP).memberId()).as("같은 기기는 새 계정으로 이어진다")
-                .isEqualTo(fresh.memberId());
+        // 같은 계정·프로필·세션·남은 체험 시간은 그대로다.
+        assertThat(result.memberStatus()).isEqualTo("ACTIVE");
+        accessPolicy.requireAccessible(visitorId);
+        authService.refresh(visitor.refreshToken());
+        assertThat(count("SELECT count(*) FROM member_travel_styles WHERE member_id = ?", visitorId)).isOne();
+        assertThat(jdbc.queryForObject("SELECT demo_expires_at FROM members WHERE id = ?",
+                OffsetDateTime.class, visitorId)).isEqualTo(expiresAt);
+        assertThat(count("SELECT count(*) FROM members WHERE demo_kind = 'VISITOR'")).as("새 계정을 만들지 않는다")
+                .isOne();
 
-        // 이전 계정: 즉시 들어올 수 없다.
-        assertDemoError(() -> accessPolicy.requireBrowsable(visitorId), ErrorCode.DEMO_ACCOUNT_EXPIRED);
-        assertDemoError(() -> authService.refresh(visitor.refreshToken()), ErrorCode.DEMO_ACCOUNT_EXPIRED);
+        // 대기 시간·거절 기록·온도는 처음으로 돌아간다.
+        assertThat(count("SELECT count(*) FROM match_cooldowns WHERE member_id = ? AND status = 'ACTIVE'",
+                visitorId)).isZero();
+        assertThat(count("SELECT count(*) FROM match_opponent_exclusions")).isZero();
+        assertThat(jdbc.queryForObject("SELECT manner_temperature FROM members WHERE id = ?",
+                java.math.BigDecimal.class, visitorId)).isEqualByComparingTo("36.5");
 
-        // 이전 계정과 가상 참가자의 매칭은 닫힌다.
+        // 체험자와 가상 참가자의 매칭·체크인은 닫힌다.
         assertThat(jdbc.queryForObject("SELECT status FROM match_attempts WHERE id = ?", String.class, attemptId))
                 .isEqualTo("CANCELLED");
         assertThat(count("SELECT count(*) FROM match_proposals WHERE attempt_id = ? AND status = 'SENT'",
@@ -298,9 +319,12 @@ class DemoAccountIntegrationTest {
         assertThat(count("SELECT count(*) FROM festival_checkins WHERE member_id = ? AND status = 'ACTIVE'",
                 visitorId)).isZero();
 
-        // 아무 기록도 남기지 않고, 일반 회원은 건드리지 않는다.
-        assertThat(count("SELECT count(*) FROM match_cooldowns")).isEqualTo(cooldownsBefore);
+        // 새 패널티를 남기지 않고, 일반 회원은 건드리지 않는다.
+        assertThat(count("SELECT count(*) FROM match_cooldowns WHERE status = 'ACTIVE' AND member_id <> ?",
+                COOLED)).isZero();
         assertThat(count("SELECT count(*) FROM match_penalty_events")).isEqualTo(penaltiesBefore);
+        assertThat(count("SELECT count(*) FROM match_cooldowns WHERE member_id = ? AND status = 'ACTIVE'",
+                COOLED)).as("일반 회원의 쿨타임").isOne();
         assertThat(poolStatus(REGULAR_A)).isEqualTo("WAITING");
     }
 
@@ -311,7 +335,7 @@ class DemoAccountIntegrationTest {
         markVirtual(VIRTUAL_A);
         long groupId = insertConfirmedGroup(visitorId, VIRTUAL_A);
 
-        demoAccounts.reset(visitorId, IP);
+        demoAccounts.reset(visitorId);
 
         assertThat(jdbc.queryForObject("SELECT status FROM match_groups WHERE id = ?", String.class, groupId))
                 .isEqualTo("CANCELLED");
@@ -321,8 +345,7 @@ class DemoAccountIntegrationTest {
 
     @Test
     void 일반_회원은_상태_초기화를_쓸_수_없다() {
-        assertDemoError(() -> demoAccounts.reset(REGULAR_A, IP), ErrorCode.DEMO_ACCOUNT_REQUIRED);
-        assertThat(count("SELECT count(*) FROM members WHERE demo_kind = 'VISITOR'")).isZero();
+        assertDemoError(() -> demoAccounts.reset(REGULAR_A), ErrorCode.DEMO_ACCOUNT_REQUIRED);
     }
 
     @Test

@@ -11,8 +11,8 @@ type DemoResetDialogProps = {
 /**
  * [상태 초기화하기] 확인(docs/33 5.3).
  *
- * 서버가 새 체험 계정을 발급하므로 전체 페이지를 다시 불러온다. 화면마다 들고 있던 이전 계정의
- * 상태(매칭·체크인·알림 연결)를 하나씩 비우지 않아도 된다.
+ * 계정과 프로필은 그대로 두고 매칭·상태방·체크인만 처음으로 되돌린다. 끝나면 전체 페이지를 다시
+ * 불러온다. 화면마다 들고 있던 매칭·체크인·알림 상태를 하나씩 비우지 않아도 된다.
  */
 export default function DemoResetDialog({ open, onClose, navigate = (path) => window.location.assign(path) }: DemoResetDialogProps) {
   const [resetting, setResetting] = useState(false);
@@ -42,8 +42,8 @@ export default function DemoResetDialog({ open, onClose, navigate = (path) => wi
       >
         <h2 id="demo-reset-title" className="text-[18px] font-bold text-ink">상태를 초기화할까요?</h2>
         <p className="mt-2 text-[14px] leading-relaxed text-ink/70">
-          진행 중인 매칭과 체크인, 입력한 프로필이 모두 지워지고 처음 상태로 돌아가요.
-          프로필 입력부터 다시 시작해요.
+          진행 중인 매칭과 상태방, 체크인이 모두 정리되고 처음부터 다시 매칭할 수 있어요.
+          프로필은 그대로 유지돼요.
         </p>
         {errorMessage && (
           <p role="alert" className="mt-4 rounded-2xl bg-coral/10 px-4 py-3 text-sm text-coral">
