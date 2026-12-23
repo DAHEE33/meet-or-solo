@@ -225,7 +225,7 @@ class DemoAccountIntegrationTest {
     }
 
     @Test
-    void 체험_계정은_쿨타임이_있어도_신청할_수_있고_화면에도_제한이_없다고_알린다() {
+    void 가상_참가자는_쿨타임이_있어도_신청할_수_있고_제한이_없다고_응답한다() {
         assertThatThrownBy(() -> enter(COOLED, 2)).as("일반 회원은 그대로 막힌다")
                 .isInstanceOf(BusinessException.class);
 
@@ -240,7 +240,7 @@ class DemoAccountIntegrationTest {
     }
 
     @Test
-    void 쿨타임이_있는_체험_계정도_조합되고_제안된다() {
+    void 쿨타임이_있는_가상_참가자도_조합되고_제안된다() {
         markVirtual(COOLED, VIRTUAL_A);
         enter(COOLED, 2);
         enter(VIRTUAL_A, 2);
@@ -326,6 +326,82 @@ class DemoAccountIntegrationTest {
         assertThat(count("SELECT count(*) FROM match_cooldowns WHERE member_id = ? AND status = 'ACTIVE'",
                 COOLED)).as("일반 회원의 쿨타임").isOne();
         assertThat(poolStatus(REGULAR_A)).isEqualTo("WAITING");
+    }
+
+    @Test
+    void 체험자는_일반_회원처럼_쿨타임과_매너온도_제한을_받고_초기화하면_바로_다시_신청된다() {
+        long visitorId = demoAccounts.login(device(), IP).memberId();
+        activateWithCheckin(visitorId);
+        jdbc.update("""
+                INSERT INTO match_cooldowns (member_id, reason, status, starts_at, expires_at, created_at)
+                VALUES (?, 'POOL_CANCEL', 'ACTIVE', ?, ?, ?)
+                """, visitorId, BASE_TIME, BASE_TIME.plusMinutes(10), BASE_TIME);
+
+        assertThatThrownBy(() -> enter(visitorId, 2)).as("쿨타임").isInstanceOf(BusinessException.class);
+        assertThat(matchingQuery.restrictions(visitorId).cooldown().active()).as("화면에도 대기시간이 보인다")
+                .isTrue();
+        jdbc.update("UPDATE members SET manner_temperature = 20.00 WHERE id = ?", visitorId);
+        jdbc.update("UPDATE match_cooldowns SET status = 'CANCELLED' WHERE member_id = ?", visitorId);
+        assertDemoError(() -> enter(visitorId, 2), ErrorCode.MATCHING_TEMPERATURE_RESTRICTED);
+        jdbc.update("""
+                INSERT INTO match_cooldowns (member_id, reason, status, starts_at, expires_at, created_at)
+                VALUES (?, 'POOL_CANCEL', 'ACTIVE', ?, ?, ?)
+                """, visitorId, BASE_TIME, BASE_TIME.plusMinutes(10), BASE_TIME);
+
+        demoAccounts.reset(visitorId);
+
+        MatchingRestrictionResponse restrictions = matchingQuery.restrictions(visitorId);
+        assertThat(restrictions.cooldown().active()).isFalse();
+        assertThat(restrictions.temperatureLimit().active()).isFalse();
+        // 초기화는 체크인도 닫으므로 다시 체크인한 뒤 신청한다.
+        activateWithCheckin(visitorId);
+        enter(visitorId, 2);
+        assertThat(poolStatus(visitorId)).isEqualTo("WAITING");
+    }
+
+    @Test
+    void 체험자가_만남을_마치면_완료_잠금이_걸리고_초기화하면_풀린다() {
+        long visitorId = demoAccounts.login(device(), IP).memberId();
+        activateWithCheckin(visitorId);
+        markVirtual(VIRTUAL_A);
+        long groupId = insertConfirmedGroup(visitorId, VIRTUAL_A);
+        jdbc.update("UPDATE match_groups SET status = 'COMPLETED', completed_at = ? WHERE id = ?",
+                BASE_TIME.plusMinutes(1), groupId);
+        jdbc.update("UPDATE match_group_members SET status = 'COMPLETED', arrived_at = ? WHERE group_id = ?",
+                BASE_TIME.plusMinutes(1), groupId);
+        clock.advance(Duration.ofMinutes(2));
+
+        assertDemoError(() -> enter(visitorId, 2), ErrorCode.MATCHING_COMPLETION_LOCKED);
+        assertThat(matchingQuery.restrictions(visitorId).completionLock().active()).isTrue();
+
+        demoAccounts.reset(visitorId);
+
+        assertThat(matchingQuery.restrictions(visitorId).completionLock().active()).isFalse();
+        assertThat(jdbc.queryForObject("SELECT status FROM match_groups WHERE id = ?", String.class, groupId))
+                .as("만남 이력은 지우지 않는다").isEqualTo("COMPLETED");
+        activateWithCheckin(visitorId);
+        enter(visitorId, 2);
+
+        // 가상 참가자는 같은 만남을 했어도 잠기지 않는다. 다음 체험자 매칭에 바로 들어가야 한다.
+        // fixture가 체크인을 넣어 둔 회원이다.
+        enter(VIRTUAL_A, 2);
+    }
+
+    @Test
+    void 상태_초기화는_패널티_기록과_점수도_지워_다음_취소가_첫_단계부터_다시_시작된다() {
+        long visitorId = demoAccounts.login(device(), IP).memberId();
+        jdbc.update("""
+                INSERT INTO match_penalty_events (member_id, event_type, score_delta, created_at)
+                VALUES (?, 'CANCEL', 1, ?), (?, 'NO_SHOW', 2, ?), (?, 'CANCEL', 1, ?)
+                """, visitorId, BASE_TIME, visitorId, BASE_TIME, REGULAR_A, BASE_TIME);
+        jdbc.update("UPDATE members SET penalty_score = 3 WHERE id = ?", visitorId);
+
+        demoAccounts.reset(visitorId);
+
+        assertThat(count("SELECT count(*) FROM match_penalty_events WHERE member_id = ?", visitorId)).isZero();
+        assertThat(count("SELECT penalty_score FROM members WHERE id = ?", visitorId)).isZero();
+        assertThat(count("SELECT count(*) FROM match_penalty_events WHERE member_id = ?", REGULAR_A))
+                .as("일반 회원 기록").isOne();
     }
 
     @Test

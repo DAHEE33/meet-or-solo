@@ -160,11 +160,11 @@ public class MatchProposalCreationService {
         return queryCount("SELECT count(*) FROM members WHERE demo_kind IS NOT NULL AND id IN ("
                 + placeholders(memberIds.size()) + ")", memberIds);
     }
-    /** 체험 계정은 쿨타임을 받지 않는다(docs/33 5.2). 신청 단계와 같은 면제를 여기서도 적용한다. */
+    /** 가상 참가자는 쿨타임을 받지 않는다(docs/33 5.2). 신청 단계와 같은 면제를 여기서도 적용한다. */
     private int countActiveCooldowns(List<Long> memberIds, OffsetDateTime now) {
         List<Object> args = new ArrayList<>(memberIds); args.add(now); args.add(now);
         return queryCount("SELECT count(*) FROM match_cooldowns WHERE member_id IN (" + placeholders(memberIds.size())
-                + ") AND member_id NOT IN (SELECT id FROM members WHERE demo_kind IS NOT NULL)"
+                + ") AND member_id NOT IN (SELECT id FROM members WHERE demo_kind = 'VIRTUAL')"
                 + " AND status='ACTIVE' AND starts_at<=? AND expires_at>?", args);
     }
     private int countBlocks(List<Long> memberIds) {

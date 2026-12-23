@@ -128,6 +128,9 @@ public interface MatchGroupRepository extends JpaRepository<MatchGroup, Long> {
      *
      * <p>{@code match_pools}를 보는 조건은 그대로 둔다. 잠금이 풀린 뒤 새로 신청한 사람에게 지난
      * 만남의 잠금이 다시 걸리면 안 된다.
+     *
+     * <p>체험자가 [상태 초기화하기]를 누르면 그 이전 만남은 잠금 대상에서 빠진다
+     * ({@code members.demo_reset_at}, docs/33 5.3). 다른 회원은 그 값이 늘 NULL이다.
      */
     @Query(value = """
             SELECT matching_group.*
@@ -151,6 +154,12 @@ public interface MatchGroupRepository extends JpaRepository<MatchGroup, Long> {
                   FROM match_pools newer_pool
                   WHERE newer_pool.member_id = :memberId
                     AND newer_pool.entered_at > matching_group.confirmed_at
+              )
+              AND NOT EXISTS (
+                  SELECT 1
+                  FROM members reset_member
+                  WHERE reset_member.id = :memberId
+                    AND reset_member.demo_reset_at >= matching_group.confirmed_at
               )
             ORDER BY matching_group.confirmed_at DESC, matching_group.id DESC
             LIMIT 1

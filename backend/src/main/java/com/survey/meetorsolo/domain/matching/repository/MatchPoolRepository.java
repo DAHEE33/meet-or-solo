@@ -59,10 +59,11 @@ public interface MatchPoolRepository extends JpaRepository<MatchPool, Long> {
               AND checkin.festival_id = pool.festival_id
               AND checkin.status = 'ACTIVE'
               AND LEAST(checkin.expires_at, checkin.checked_in_at + INTERVAL '1 hour') > :now
-              -- 체험 계정은 쿨타임을 받지 않는다(docs/33 5.2).
+              -- 가상 참가자만 쿨타임을 받지 않는다(docs/33 5.2).
               AND NOT EXISTS (
                   SELECT 1 FROM match_cooldowns cooldown
-                  JOIN members cooled ON cooled.id = cooldown.member_id AND cooled.demo_kind IS NULL
+                  JOIN members cooled ON cooled.id = cooldown.member_id
+                   AND cooled.demo_kind IS DISTINCT FROM 'VIRTUAL'
                   WHERE cooldown.member_id = pool.member_id
                     AND cooldown.status = 'ACTIVE'
                     AND cooldown.starts_at <= :now

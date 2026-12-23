@@ -669,13 +669,21 @@ public class Member {
         return testAccount;
     }
 
-    /** 체험자 또는 가상 참가자. 매칭 격리와 제한 면제의 기준이다. */
+    /** 체험자 또는 가상 참가자. 매칭 격리의 기준이다. */
     public boolean isDemo() {
         return demoKind != null;
     }
 
     public boolean isDemoVisitor() {
         return DEMO_KIND_VISITOR.equals(demoKind);
+    }
+
+    /**
+     * 가상 참가자. 체험자와 달리 쿨타임·완료 잠금·매너온도 제한을 받지 않는다(docs/33 5.2).
+     * 9명이 모든 체험자의 매칭에 계속 다시 들어가야 하기 때문이다.
+     */
+    public boolean isDemoVirtual() {
+        return DEMO_KIND_VIRTUAL.equals(demoKind);
     }
 
     public String getDemoKind() {
