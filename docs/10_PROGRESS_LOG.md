@@ -1,5 +1,24 @@
 # 진행 상태 기록
 
+## [심사 대응] 테스트 결함 수정과 체험 계정 계획 확정
+
+상태: 계획 확정. 구현 전
+
+prod 수동 테스트에서 나온 문제와 심사에 필요한 기능을 [docs/33](33_REVIEW_DEMO_PLAN.md)에 정리했다.
+
+| 순서 | 항목 | 브랜치 |
+| --- | --- | --- |
+| 1 | 재신청 시 희망 인원 버튼 결함 | `fix/wbs-10-match-retry-group-size` |
+| 2 | 상태 문구 "진행 마감" 통일, 날짜 기본값 한 달, 보조색 통일 | `fix/wbs-10-explore-ui-polish` |
+| 3 | 3인 + 최소 2인 매칭 실패 조사와 수정 | `fix/wbs-10-minimum-two-matching` |
+| 4 | 체험 계정 입장, 매칭 격리, 처음부터 다시 하기 | `feature/wbs-ops-demo-login` |
+| 5 | 가상 참가자 | `feature/wbs-ops-demo-partner` |
+| 6 | 심사 시나리오 문서 | `docs/wbs-ops-review-scenario` |
+
+- 심사위원은 기기 1대, 계정 1개로 본다고 가정하고 가상 참가자로 매칭을 보여 준다.
+- 체험 계정은 일반 회원과 매칭되지 않게 격리한다. 지금 `test_account`는 GPS만 면제하고 매칭은 섞인다.
+- 기기 구분은 브라우저에 저장한 UUID로 한다. 웹에서는 MAC 주소를 읽을 수 없다.
+
 ## [재심사 점검] 화면별 점검에서 나온 결함 9건 수정
 
 상태: Backend/Frontend 구현 완료. **정렬 통합 테스트는 Docker가 있는 환경에서 실행 필요**
