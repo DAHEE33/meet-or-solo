@@ -12,7 +12,13 @@ import {
 import { spotsApi, type TourPlaceListItem, type TourPlaceListSort } from '../api/spots';
 import { mapFestivalListItemToFestival } from '../utils/festival';
 import { mapTourPlaceListItemToTourSpot } from '../utils/tourSpot';
-import { parseExploreQuery, toExploreSearch, type ExploreSegment } from '../utils/exploreQuery';
+import {
+  effectiveFestivalDateRange,
+  parseExploreQuery,
+  toExploreSearch,
+  type ExploreSegment,
+} from '../utils/exploreQuery';
+import { seoulDateKey } from '../utils/dateTime';
 import { useInfiniteList } from '../hooks/useInfiniteList';
 import { useListBookmarks, resolveBookmarked, resolveBookmarkCount, targetKey } from '../hooks/useListBookmarks';
 import { useInfiniteScrollSentinel } from '../hooks/useInfiniteScrollSentinel';
@@ -138,6 +144,7 @@ export default function ExploreListPage() {
   const [festivalSort, setFestivalSort] = useState<FestivalListSort>(initialQuery.festivalSort);
   const [festivalStartDate, setFestivalStartDate] = useState(initialQuery.startDate);
   const [festivalEndDate, setFestivalEndDate] = useState(initialQuery.endDate);
+  const [festivalAllDates, setFestivalAllDates] = useState(initialQuery.allDates);
   const [festivalProgress, setFestivalProgress] = useState<FestivalProgressFilter>(
     initialQuery.progress,
   );
@@ -173,6 +180,7 @@ export default function ExploreListPage() {
     progress: festivalProgress,
     startDate: festivalStartDate,
     endDate: festivalEndDate,
+    allDates: festivalAllDates,
   });
   useEffect(() => {
     if (nextSearch !== currentSearch) setSearchParams(nextSearch, { replace: true });
@@ -209,21 +217,34 @@ export default function ExploreListPage() {
     };
   }, [contentTypeId]);
 
+  // 주소에는 사용자가 고른 날짜만 남기고, 화면과 조회는 기본 기간까지 반영한 값을 쓴다.
+  // 기본 기간을 주소에 적으면 "고른 날짜"로 굳어 진행 마감으로 바꿔도 따라 바뀌지 않는다.
+  const [today] = useState(() => seoulDateKey(new Date().toISOString()) ?? '');
+  const festivalDates = effectiveFestivalDateRange(
+    {
+      startDate: festivalStartDate,
+      endDate: festivalEndDate,
+      allDates: festivalAllDates,
+      progress: festivalProgress,
+    },
+    today,
+  );
+
   const festivalQuery = useMemo(
     () => ({
       keyword: debouncedKeyword,
       sigunguCode: festivalSigunguCode,
       sort: festivalSort,
-      startDate: festivalStartDate,
-      endDate: festivalEndDate,
+      startDate: festivalDates.startDate,
+      endDate: festivalDates.endDate,
       progress: festivalProgress,
     }),
     [
       debouncedKeyword,
       festivalSigunguCode,
       festivalSort,
-      festivalStartDate,
-      festivalEndDate,
+      festivalDates.startDate,
+      festivalDates.endDate,
       festivalProgress,
     ],
   );
@@ -289,6 +310,7 @@ export default function ExploreListPage() {
       setFestivalSort('RECENTLY_ADDED');
       setFestivalStartDate('');
       setFestivalEndDate('');
+      setFestivalAllDates(false);
       setFestivalProgress('ALL');
     } else {
       setSpotSigunguCode('');
@@ -376,11 +398,13 @@ export default function ExploreListPage() {
                 onChange={(value) => setFestivalSort(value as FestivalListSort)}
               />
               <DateRangeFilter
-                startDate={festivalStartDate}
-                endDate={festivalEndDate}
+                startDate={festivalDates.startDate}
+                endDate={festivalDates.endDate}
                 onChange={(start, end) => {
                   setFestivalStartDate(start);
                   setFestivalEndDate(end);
+                  // 둘 다 지우면 기본 기간으로 돌아가지 않고 전체 기간을 본다.
+                  setFestivalAllDates(!start && !end);
                 }}
               />
             </>

@@ -13,6 +13,11 @@ export type ExploreQuery = {
   progress: FestivalProgressFilter;
   startDate: string;
   endDate: string;
+  /**
+   * 사용자가 기간을 지워 "전체 기간"을 고른 상태. 날짜가 둘 다 비어 있어도 이 값이 false면
+   * 기본 기간(한 달)을 쓴다. 둘을 구분하지 않으면 지운 기간이 새로고침마다 되살아난다.
+   */
+  allDates: boolean;
 };
 
 export const DEFAULT_EXPLORE_QUERY: ExploreQuery = {
@@ -25,6 +30,7 @@ export const DEFAULT_EXPLORE_QUERY: ExploreQuery = {
   progress: 'ALL',
   startDate: '',
   endDate: '',
+  allDates: false,
 };
 
 const FESTIVAL_SORTS: FestivalListSort[] = [
@@ -71,6 +77,7 @@ export function parseExploreQuery(params: URLSearchParams): ExploreQuery {
     progress: isFestival ? oneOf(params.get('progress'), PROGRESSES, 'ALL') : 'ALL',
     startDate: isFestival ? dateOrEmpty(params.get('from')) : '',
     endDate: isFestival ? dateOrEmpty(params.get('to')) : '',
+    allDates: isFestival && params.get('period') === 'all',
   };
 }
 
@@ -88,10 +95,45 @@ export function toExploreSearch(query: ExploreQuery): string {
     set('progress', query.progress, DEFAULT_EXPLORE_QUERY.progress);
     set('from', query.startDate);
     set('to', query.endDate);
+    if (query.allDates && !query.startDate && !query.endDate) params.set('period', 'all');
   } else {
     set('type', query.contentTypeId);
     set('region', query.sigunguCode);
     set('sort', query.spotSort, DEFAULT_EXPLORE_QUERY.spotSort);
   }
   return params.toString();
+}
+
+/** `YYYY-MM-DD`에 달을 더한다. 다음 달에 같은 날이 없으면(1/31 → 2월) 그 달 마지막 날이다. */
+export function addMonths(dateKey: string, months: number): string {
+  const [year, month, day] = dateKey.split('-').map(Number);
+  const target = new Date(Date.UTC(year, month - 1 + months, 1));
+  const lastDay = new Date(Date.UTC(target.getUTCFullYear(), target.getUTCMonth() + 1, 0)).getUTCDate();
+  target.setUTCDate(Math.min(day, lastDay));
+  return target.toISOString().slice(0, 10);
+}
+
+/**
+ * 축제 목록의 기본 기간(docs/33 4.2). 오늘부터 한 달 뒤 같은 날까지다.
+ *
+ * 진행 마감만 "한 달 전 ~ 오늘"이다. 서버 기간 필터는 "축제 기간이 범위와 겹치는가"이고 진행
+ * 마감은 "종료일이 오늘 이전"이라, 미래 기간과 함께 쓰면 결과가 항상 0건이다.
+ */
+export function defaultFestivalDateRange(
+  progress: FestivalProgressFilter,
+  today: string,
+): { startDate: string; endDate: string } {
+  return progress === 'ENDED'
+    ? { startDate: addMonths(today, -1), endDate: today }
+    : { startDate: today, endDate: addMonths(today, 1) };
+}
+
+/** 조회에 쓸 기간. 사용자가 고른 날짜가 있으면 그대로, 지웠으면 전체, 아니면 기본 기간이다. */
+export function effectiveFestivalDateRange(
+  query: Pick<ExploreQuery, 'startDate' | 'endDate' | 'allDates' | 'progress'>,
+  today: string,
+): { startDate: string; endDate: string } {
+  if (query.startDate || query.endDate) return { startDate: query.startDate, endDate: query.endDate };
+  if (query.allDates) return { startDate: '', endDate: '' };
+  return defaultFestivalDateRange(query.progress, today);
 }
