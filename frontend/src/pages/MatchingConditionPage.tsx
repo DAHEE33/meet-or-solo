@@ -87,6 +87,9 @@ export function checkInNavigationTarget(
  * 신청 form(IDLE·재신청)에서는 반드시 로컬 선택값을 보여준다. 예전에는 재신청 form에서 이전
  * pool 값을 보여줘, 버튼을 눌러도 화면이 바뀌지 않았고(눌리지 않는 것처럼 보임) 신청은 화면과
  * 다른 로컬 값으로 나갔다. 이전 값은 form을 열 때 로컬 상태에 한 번 채워 넣는다.
+ *
+ * 제안이 있으면 실제로 묶인 인원(proposal의 targetGroupSize)을 희망 인원보다 먼저 쓴다.
+ * 희망 인원은 상한이라 최소 2인에 동의하면 3명 희망이어도 2명으로 묶일 수 있다.
  */
 export function displayedGroupSize(
   showsEntryForm: boolean,
@@ -95,7 +98,7 @@ export function displayedGroupSize(
   proposalGroupSize: number | undefined,
 ): number {
   if (showsEntryForm) return localGroupSize;
-  return poolGroupSize ?? proposalGroupSize ?? localGroupSize;
+  return proposalGroupSize ?? poolGroupSize ?? localGroupSize;
 }
 
 export function submitPoolEntry(
@@ -916,7 +919,7 @@ function ProposalCard({
       <p className="text-[13px] leading-relaxed text-ink/65">
         {partial
           ? '최소 인원 이상이 모였어요. 현재 인원으로 시작할까요?'
-          : `목표 인원 ${groupSize}명이 모였어요. 함께 떠나볼까요?`}
+          : `${groupSize}명이 모였어요. 함께 떠나볼까요?`}
       </p>
       <div className="flex items-center justify-between rounded-xl bg-sand px-3 py-2">
         <span className="text-[12px] text-ink/50">응답 제한시간</span>
