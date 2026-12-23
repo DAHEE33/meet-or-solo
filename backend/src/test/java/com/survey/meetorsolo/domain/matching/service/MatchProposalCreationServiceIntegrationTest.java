@@ -411,6 +411,26 @@ class MatchProposalCreationServiceIntegrationTest {
         assertLocked(9_120_002L);
     }
 
+    /**
+     * 체험 계정과 일반 회원은 같은 제안에 들어가지 않는다(docs/33 5.2). 조합 단계가 먼저 막지만,
+     * 조합 규칙이 어긋나도 실제 사용자와 체험 계정이 만나지 않게 생성 단계에서 한 번 더 막는다.
+     */
+    @Test void 체험_계정과_일반_회원이_섞인_조합을_거부한다() {
+        MatchGroupCombination group = prepareGroup(2, 2, true);
+        jdbc.update("UPDATE members SET provider = 'DEMO', demo_kind = 'VIRTUAL' WHERE id = ?",
+                group.candidates().get(0).memberId());
+        assertRejectedWithoutCreatedRows(group);
+    }
+
+    @Test void 체험_계정끼리의_조합은_만든다() {
+        MatchGroupCombination group = prepareGroup(2, 2, true);
+        for (var candidate : group.candidates()) {
+            jdbc.update("UPDATE members SET provider = 'DEMO', demo_kind = 'VIRTUAL' WHERE id = ?",
+                    candidate.memberId());
+        }
+        assertThat(service.createInitial(group, TOKEN, NOW, Duration.ofSeconds(30)).attemptId()).isPositive();
+    }
+
     @Test void 중복_poolId를_거부한다() {
         MatchGroupCombination group = prepareGroup(2);
         MatchGroupCombination invalid = new MatchGroupCombination(List.of(group.candidates().get(0), group.candidates().get(0)), group.score());

@@ -109,6 +109,12 @@ services:
       WEB_PUSH_VAPID_PUBLIC_KEY: ${WEB_PUSH_VAPID_PUBLIC_KEY:-}
       WEB_PUSH_VAPID_PRIVATE_KEY: ${WEB_PUSH_VAPID_PRIVATE_KEY:-}
       WEB_PUSH_VAPID_SUBJECT: ${WEB_PUSH_VAPID_SUBJECT:-}
+      # 심사용 체험 계정(docs/33 5.1). 기본은 꺼짐이고 심사 기간에만 .env에서 true로 켠다.
+      # 켜면 로그인 화면에 [체험하기]가 보이고 누구나 체험 계정을 만들 수 있다.
+      DEMO_LOGIN_ENABLED: ${DEMO_LOGIN_ENABLED:-false}
+      DEMO_ACCOUNT_TTL: ${DEMO_ACCOUNT_TTL:-24h}
+      DEMO_CREATE_LIMIT_PER_IP_PER_HOUR: ${DEMO_CREATE_LIMIT_PER_IP_PER_HOUR:-10}
+      DEMO_ACTIVE_ACCOUNT_CAP: ${DEMO_ACTIVE_ACCOUNT_CAP:-300}
     volumes:
       - ../../backend/app.jar:/app/app.jar:ro
       - ../../logs/backend:/app/logs

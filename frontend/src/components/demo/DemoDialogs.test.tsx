@@ -1,0 +1,49 @@
+import { renderToStaticMarkup } from 'react-dom/server';
+import { describe, expect, it } from 'vitest';
+import DemoGuideDialog, { DEMO_GUIDE_ITEMS } from './DemoGuideDialog';
+import DemoResetDialog from './DemoResetDialog';
+
+const noop = () => {};
+
+describe('DemoGuideDialog', () => {
+  it('닫혀 있으면 아무것도 그리지 않는다', () => {
+    expect(renderToStaticMarkup(<DemoGuideDialog open={false} onClose={noop} />)).toBe('');
+  });
+
+  it('입장 안내 문구를 모두 보이고 버튼 이름은 상태 초기화하기로 안내한다', () => {
+    const markup = renderToStaticMarkup(<DemoGuideDialog open onClose={noop} onStart={noop} />);
+    expect(markup).toContain('체험 계정으로 둘러보기');
+    DEMO_GUIDE_ITEMS.forEach((item) => expect(markup).toContain(item));
+    expect(markup).toContain('[상태 초기화하기]');
+    expect(markup).toContain('24시간');
+    expect(markup).toContain('실제 사용자와는 매칭되지 않아요');
+    expect(markup).toContain('체험 시작하기');
+  });
+
+  it('마이페이지 다시 보기에는 시작 버튼 대신 확인만 있다', () => {
+    const markup = renderToStaticMarkup(<DemoGuideDialog open onClose={noop} />);
+    expect(markup).not.toContain('체험 시작하기');
+    expect(markup).toContain('확인');
+  });
+
+  it('입장 실패 사유를 보인다', () => {
+    const markup = renderToStaticMarkup(
+      <DemoGuideDialog open onClose={noop} onStart={noop} errorMessage="체험 계정이 모두 사용 중이에요." />,
+    );
+    expect(markup).toContain('role="alert"');
+    expect(markup).toContain('체험 계정이 모두 사용 중이에요.');
+  });
+});
+
+describe('DemoResetDialog', () => {
+  it('닫혀 있으면 아무것도 그리지 않는다', () => {
+    expect(renderToStaticMarkup(<DemoResetDialog open={false} onClose={noop} />)).toBe('');
+  });
+
+  it('무엇이 지워지는지 알리고 취소와 초기화를 고르게 한다', () => {
+    const markup = renderToStaticMarkup(<DemoResetDialog open onClose={noop} />);
+    expect(markup).toContain('진행 중인 매칭과 체크인, 입력한 프로필이 모두 지워지고');
+    expect(markup).toContain('취소');
+    expect(markup).toContain('초기화하기');
+  });
+});

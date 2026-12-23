@@ -63,6 +63,7 @@ public class MemberAccessPolicy {
     }
 
     public void requireAccessible(Member member) {
+        rejectExpiredDemo(member);
         switch (member.getStatus()) {
             case Member.STATUS_ACTIVE, Member.STATUS_PROFILE_REQUIRED -> { }
             case Member.STATUS_SUSPENDED -> throw sanctionException(ErrorCode.MEMBER_SUSPENDED, member);
@@ -85,6 +86,7 @@ public class MemberAccessPolicy {
     }
 
     public void requireBrowsable(Member member) {
+        rejectExpiredDemo(member);
         switch (member.getStatus()) {
             case Member.STATUS_ACTIVE, Member.STATUS_PROFILE_REQUIRED, Member.STATUS_SUSPENDED -> { }
             case Member.STATUS_BANNED -> throw sanctionException(ErrorCode.MEMBER_BANNED, member);
@@ -132,6 +134,18 @@ public class MemberAccessPolicy {
             return null;
         }
         return MemberSanctionNotice.of(member, supportContactEmail);
+    }
+
+    /**
+     * 만료된 체험자는 어떤 경로로도 들어올 수 없다(docs/33 5.1).
+     *
+     * <p>세 판정이 모두 이 검사를 거치므로 요청·token 갱신이 함께 막힌다. 401로 응답해 화면이
+     * 로그인으로 돌아가고, 다시 [체험하기]를 누르면 새 체험 계정이 생긴다.
+     */
+    private void rejectExpiredDemo(Member member) {
+        if (member.isExpiredDemoVisitor(OffsetDateTime.now(clock))) {
+            throw new BusinessException(ErrorCode.DEMO_ACCOUNT_EXPIRED);
+        }
     }
 
     private Member lockAndRestore(long memberId) {

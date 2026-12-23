@@ -1,5 +1,30 @@
 # 진행 상태 기록
 
+## [운영] 심사용 체험 계정 입장과 상태 초기화 (docs/33 순서 4)
+
+상태: Backend·Frontend 구현 완료. **가상 참가자(순서 5) 전에는 체험 계정이 매칭되지 않으므로 운영에서 켜지 않는다.**
+
+- 결정(2026-12-23): 버튼 이름 [상태 초기화하기], 체험 계정은 댓글·문의 작성 불가, IP당 시간당 10개·동시 300개·유효 24시간.
+- DB `V42`: `members.provider`에 `DEMO`, `demo_kind`(`VISITOR`/`VIRTUAL`)·`demo_expires_at`·`demo_device_id`,
+  발급 기록 `demo_issuances`(IP 해시만 저장).
+- API: `GET /api/auth/demo`(버튼 노출 여부), `POST /api/auth/demo/login`(같은 기기는 같은 계정, 없으면 발급),
+  `POST /api/demo/reset`(새 계정 발급 + 이전 계정 만료 + 진행 중 매칭을 패널티 없이 정리).
+- 만료: 세 접근 판정(`MemberAccessPolicy`)이 모두 만료된 체험자를 `DEMO_ACCOUNT_EXPIRED`(401)로 거절한다. 요청과
+  token 갱신이 함께 막힌다. 남은 매칭은 `DemoExpiryCleanupScheduler`가 닫는다.
+- 격리: 조합과 제안 생성이 같은 규칙(`DemoMatchingScope`)으로 체험 계정과 일반 회원을 나눈다.
+- 면제: 체험 계정은 쿨타임·완료 잠금·매너온도 하한을 받지 않는다. 신청·후보 조회·제안 생성·화면용 제한 조회에 함께 적용했다.
+- 화면: 로그인 [체험하기]와 안내 팝업, 모든 사용자 화면 상단의 체험 모드 띠, 마이페이지 체험 영역, 초기화 확인 팝업.
+- 설정: `DEMO_LOGIN_ENABLED`(기본 false) 외 3개를 `application.yml`, dev·prod compose, `.env` 예시에 추가했다.
+  dev에도 `forward-headers-strategy: framework`를 켰다.
+- 테스트: 체험 계정 통합 테스트 14건(발급·재입장·만료·IP 한도·동시 상한·격리 2건·면제 2건·초기화 2건·일반 회원
+  초기화 거절·만료 정리·글쓰기 차단), 생성 단계 격리 2건, 꺼짐·입력 검증 단위 테스트 2건, Frontend 17건.
+  **격리 규칙을 끄면 격리 테스트 3건이 실패함을 확인했다.**
+- `POST /api/demo/reset`을 정지 회원 정책(`SuspendedActivityPolicy`)의 허용 목록에 넣었다. 전수 분류 테스트가 잡았다.
+- 전체 회귀 1187건 중 실패 3건은 모두 이번 변경 전부터 실패하던 테스트다(`AuthServiceRejoinTest`,
+  `ContentBookmarkCommentIntegrationTest`, `FestivalRepositoryIntegrationTest`).
+- 화면 확인: 운영 빌드와 목 API로 체험하기 → 안내 → 가입(닉네임 미리 채움) → 매칭 화면 띠 → 마이페이지 →
+  상태 초기화 → 새 계정 가입 화면까지 Chrome에서 확인했다.
+
 ## [매칭] 수집 구간 잔여 후보가 다음 구간으로 이월되지 않던 결함 수정 (docs/33 순서 3 후속)
 
 상태: Backend 수정 완료

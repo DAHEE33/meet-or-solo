@@ -119,7 +119,8 @@ public class MatchingOrchestrationService {
         MatchingBatchReader.MatchingBatch batch = batchReader.read(token);
         long startedNanos = System.nanoTime();
         List<MatchGroupCombination> groups = groupComposer.compose(batch.candidates(), (left, right) ->
-                !batch.blockedPairs().contains(MatchingBatchReader.MemberPair.of(left.memberId(), right.memberId()))
+                batch.sameDemoScope(left.memberId(), right.memberId())
+                && !batch.blockedPairs().contains(MatchingBatchReader.MemberPair.of(left.memberId(), right.memberId()))
                 && !batch.excludedPairs().contains(MatchOpponentPair.of(
                         left.memberId(), left.checkinId(), right.memberId(), right.checkinId())));
         Duration elapsed = Duration.ofNanos(System.nanoTime() - startedNanos);

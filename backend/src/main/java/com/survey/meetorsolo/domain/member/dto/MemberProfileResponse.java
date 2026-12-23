@@ -1,6 +1,7 @@
 package com.survey.meetorsolo.domain.member.dto;
 
 import java.math.BigDecimal;
+import java.time.OffsetDateTime;
 import java.util.List;
 
 public record MemberProfileResponse(
@@ -25,6 +26,11 @@ public record MemberProfileResponse(
         BigDecimal mannerTemperature,
         /** 제재 중일 때만 채워진다. 화면이 활동 UI를 미리 막는 데 쓴다. */
         MemberSanctionNotice sanction,
-        List<TravelStyleResponse> travelStyles
+        List<TravelStyleResponse> travelStyles,
+        /** 체험자일 때만 채워진다. 화면이 체험 모드 띠와 [상태 초기화하기]를 보이는 데 쓴다. */
+        DemoInfo demo
 ) {
+
+    public record DemoInfo(OffsetDateTime expiresAt) {
+    }
 }
