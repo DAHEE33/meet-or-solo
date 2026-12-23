@@ -18,7 +18,8 @@ export function getFestivalStatusSoftClass(status: FestivalStatus): string {
 
 export function getFestivalStatusLabel(festival: Pick<Festival, 'status' | 'ddayLabel'>): string {
   if (festival.status === 'ongoing') return '진행 중';
-  if (festival.status === 'ended') return '종료';
+  // 탐색 필터의 "진행 마감"과 같은 말을 쓴다. 다르면 다른 상태처럼 보인다.
+  if (festival.status === 'ended') return '진행 마감';
   return festival.ddayLabel;
 }
 
