@@ -6,6 +6,7 @@ import com.survey.meetorsolo.domain.matching.dto.MatchPoolEntryRequest;
 import com.survey.meetorsolo.domain.matching.dto.MatchPoolResponse;
 import com.survey.meetorsolo.domain.matching.entity.MatchCollectionWindow;
 import com.survey.meetorsolo.domain.matching.entity.MatchPool;
+import com.survey.meetorsolo.domain.matching.event.MatchPoolEnteredEvent;
 import com.survey.meetorsolo.domain.matching.repository.MatchCooldownRepository;
 import com.survey.meetorsolo.domain.matching.repository.MatchGroupMemberRepository;
 import com.survey.meetorsolo.domain.matching.repository.MatchGroupRepository;
@@ -18,6 +19,7 @@ import com.survey.meetorsolo.global.exception.BusinessException;
 import java.time.Clock;
 import java.time.OffsetDateTime;
 import java.util.List;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -34,6 +36,7 @@ public class MatchPoolEntryService {
     private final MatchCompletionLockPolicy completionLocks;
     private final MatchCollectionWindowService collectionWindows;
     private final FestivalMeetingPointRepository meetingPoints;
+    private final ApplicationEventPublisher eventPublisher;
 
     public MatchPoolEntryService(
             Clock clock,
@@ -44,7 +47,8 @@ public class MatchPoolEntryService {
             MatchGroupRepository groups,
             MatchCompletionLockPolicy completionLocks,
             MatchCollectionWindowService collectionWindows,
-            FestivalMeetingPointRepository meetingPoints
+            FestivalMeetingPointRepository meetingPoints,
+            ApplicationEventPublisher eventPublisher
     ) {
         this.clock = clock;
         this.members = members;
@@ -55,6 +59,7 @@ public class MatchPoolEntryService {
         this.completionLocks = completionLocks;
         this.collectionWindows = collectionWindows;
         this.meetingPoints = meetingPoints;
+        this.eventPublisher = eventPublisher;
     }
 
     @Transactional
@@ -113,6 +118,7 @@ public class MatchPoolEntryService {
         MatchCollectionWindow window = collectionWindows.openOrJoin(request.festivalId(), now);
         pool.assignCollectWindow(window.getId(), now);
 
+        MatchPool savedPool;
         try {
             // 조합은 scheduler tick에서만 수행한다(docs/05 매칭 흐름 3번).
             //
@@ -120,10 +126,15 @@ public class MatchPoolEntryService {
             // 그러면 유효한 조합이 처음 생기는 순간 바로 소진돼 대기 후보가 2명을 넘지 못했고,
             // 조합이 1개뿐이라 궁합 점수가 순위에 개입할 수 없었다. 결과적으로 취향 임베딩이
             // 매칭 결과를 바꾸지 못하고 먼저 신청한 사람끼리 묶였다.
-            MatchPool savedPool = pools.saveAndFlush(pool);
-            return MatchPoolResponse.from(savedPool);
+            savedPool = pools.saveAndFlush(pool);
         } catch (DataIntegrityViolationException exception) {
             throw new BusinessException(ErrorCode.MATCHING_CONFLICT, "이미 진행 중인 match pool이 있습니다.");
         }
+        // 체험자 신청이면 가상 참가자가 같은 트랜잭션에서 함께 들어간다(docs/33 5.5). 리스너 예외를
+        // 위의 중복 신청 변환에 섞지 않도록 try 밖에서 발행한다.
+        eventPublisher.publishEvent(new MatchPoolEnteredEvent(
+                memberId, savedPool.getId(), request.festivalId(), request.preferredGroupSize(),
+                member.isDemoVisitor()));
+        return MatchPoolResponse.from(savedPool);
     }
 }

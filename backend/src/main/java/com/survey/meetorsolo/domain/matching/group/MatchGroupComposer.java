@@ -15,6 +15,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.function.BiPredicate;
+import java.util.function.Predicate;
 
 /**
  * 대기 중인 후보를 그룹 조합으로 묶는다.
@@ -69,8 +70,21 @@ public class MatchGroupComposer {
             Collection<MatchingCandidate> inputCandidates,
             BiPredicate<MatchingCandidate, MatchingCandidate> compatibility
     ) {
+        return compose(inputCandidates, compatibility, group -> true);
+    }
+
+    /**
+     * @param groupFilter 쌍 단위로는 표현할 수 없는 그룹 전체 조건. 예: 가상 참가자끼리만 묶인
+     *                    그룹 금지(docs/33 5.5).
+     */
+    public List<MatchGroupCombination> compose(
+            Collection<MatchingCandidate> inputCandidates,
+            BiPredicate<MatchingCandidate, MatchingCandidate> compatibility,
+            Predicate<List<MatchingCandidate>> groupFilter
+    ) {
         Objects.requireNonNull(inputCandidates, "inputCandidates는 필수입니다.");
         Objects.requireNonNull(compatibility, "compatibility는 필수입니다.");
+        Objects.requireNonNull(groupFilter, "groupFilter는 필수입니다.");
         List<MatchingCandidate> candidates = inputCandidates.stream()
                 .map(candidate -> Objects.requireNonNull(candidate, "inputCandidates에는 null을 포함할 수 없습니다."))
                 .sorted(CANDIDATE_ORDER)
@@ -91,7 +105,8 @@ public class MatchGroupComposer {
         Map<PairKey, BigDecimal> pairScores = new HashMap<>();
         festivalBuckets.forEach((festivalId, bucket) -> {
             for (int size = MAXIMUM_GROUP_SIZE; size >= MINIMUM_GROUP_SIZE; size--) {
-                generateCombinations(bucket, size, 0, new ArrayList<>(), combinations, compatibility, pairScores);
+                generateCombinations(bucket, size, 0, new ArrayList<>(), combinations, compatibility, groupFilter,
+                        pairScores);
             }
         });
         combinations.sort(this::compareCombinations);
@@ -122,10 +137,11 @@ public class MatchGroupComposer {
             List<MatchingCandidate> current,
             List<MatchGroupCombination> combinations,
             BiPredicate<MatchingCandidate, MatchingCandidate> compatibility,
+            Predicate<List<MatchingCandidate>> groupFilter,
             Map<PairKey, BigDecimal> pairScores
     ) {
         if (current.size() == groupSize) {
-            if (acceptsGroupSize(current, groupSize)) {
+            if (acceptsGroupSize(current, groupSize) && groupFilter.test(current)) {
                 combinations.add(new MatchGroupCombination(current, groupScore(current, pairScores)));
             }
             return;
@@ -138,7 +154,7 @@ public class MatchGroupComposer {
             }
             current.add(candidate);
             generateCombinations(candidates, groupSize, index + 1, current, combinations, compatibility,
-                    pairScores);
+                    groupFilter, pairScores);
             current.remove(current.size() - 1);
         }
     }

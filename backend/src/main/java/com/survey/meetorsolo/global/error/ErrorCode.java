@@ -27,6 +27,9 @@ public enum ErrorCode {
             "체험 계정은 작성할 수 없어요."),
     /** 체험자 전용 기능을 일반 회원이 호출했다. */
     DEMO_ACCOUNT_REQUIRED(HttpStatus.FORBIDDEN, "DEMO_ACCOUNT_REQUIRED", "체험 계정에서만 쓸 수 있어요."),
+    /** 가상 참가자가 모두 다른 체험 매칭에 들어가 있다(docs/33 5.5). */
+    DEMO_PARTNERS_BUSY(HttpStatus.SERVICE_UNAVAILABLE, "DEMO_PARTNERS_BUSY",
+            "지금은 함께할 가상 참가자가 모자라요. 잠시 후 다시 신청해 주세요."),
     FORBIDDEN(HttpStatus.FORBIDDEN, "FORBIDDEN", "접근 권한이 없습니다."),
     MATCHING_INVALID_REQUEST(HttpStatus.BAD_REQUEST, "MATCHING_INVALID_REQUEST", "매칭 요청이 올바르지 않습니다."),
     MATCHING_RESOURCE_NOT_FOUND(HttpStatus.NOT_FOUND, "MATCHING_RESOURCE_NOT_FOUND", "매칭 리소스를 찾을 수 없습니다."),

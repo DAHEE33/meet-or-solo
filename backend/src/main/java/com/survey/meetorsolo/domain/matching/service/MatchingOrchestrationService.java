@@ -120,9 +120,11 @@ public class MatchingOrchestrationService {
         long startedNanos = System.nanoTime();
         List<MatchGroupCombination> groups = groupComposer.compose(batch.candidates(), (left, right) ->
                 batch.sameDemoScope(left.memberId(), right.memberId())
+                && batch.demoPartnersCompatible(left, right)
                 && !batch.blockedPairs().contains(MatchingBatchReader.MemberPair.of(left.memberId(), right.memberId()))
                 && !batch.excludedPairs().contains(MatchOpponentPair.of(
-                        left.memberId(), left.checkinId(), right.memberId(), right.checkinId())));
+                        left.memberId(), left.checkinId(), right.memberId(), right.checkinId())),
+                batch::hasRealParticipant);
         Duration elapsed = Duration.ofNanos(System.nanoTime() - startedNanos);
         if (elapsed.compareTo(COMPOSE_SLOW_THRESHOLD) > 0) {
             // 조합은 후보 수에 대해 빠르게 증가한다. 비교 후보 상한을 정하려면 실측이 필요하다.
