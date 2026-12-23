@@ -1,5 +1,27 @@
 # 진행 상태 기록
 
+## [매칭] 희망 3인 + "인원이 적어도 진행"이 매칭되지 않던 결함 수정 (docs/33 순서 3)
+
+상태: Backend 수정 완료
+
+- 증상: prod에서 희망 3인 두 명이 둘 다 "인원이 적어도 진행"을 켜도 몇 번을 시도해도 매칭되지 않았다.
+- 원인: `37e57dd`에서 조합 규칙(`MatchGroupComposer`)을 "희망 인원은 상한"으로 바꿨지만,
+  proposal 생성(`MatchProposalCreationService`)의 검증은 "정확한 희망 인원만, 희망 인원이 같아야 함"으로
+  남아 있었다. 조합은 2인으로 묶이는데 생성이 매번 거절했고, 실패는 `log.warn`만 남긴 채 후보를
+  대기로 돌려 탐색 시간이 끝날 때까지 같은 실패를 반복했다.
+- 수정: 조합의 크기 규칙을 `MatchGroupComposer.acceptsGroupSize`로 공개하고 proposal 생성이 같은
+  메서드로 검증한다. 두 단계의 규칙이 다시 어긋나지 않게 한다.
+- 테스트: 생성 서비스 통합 테스트 3건(2인 생성, 미동의자 거부, 희망보다 큰 그룹 거부)과 scheduler
+  tick 하네스 2건(희망 3인 두 명 동의 → 2인 proposal, 한 명 미동의 → 대기 유지)을 추가했다.
+  **수정 전 코드에서는 "2인으로 매칭돼야 한다" 2건만 정확히 실패해 운영 증상을 재현했다.**
+- `MatchingThreeMemberScenarioIntegrationTest`의 "희망 4인 3명은 그룹이 되지 않는다"는 fixture가 세 명 모두
+  최소 2인에 동의한 상태여서, 이 결함 덕분에 통과하고 있었다. 동의하지 않으면 그룹이 안 되고, 동의하면
+  3인 proposal이 되는 두 테스트로 나눴다.
+- 전체 회귀 1166건 중 실패 3건은 모두 이번 변경 전 `dev`에서도 실패한다:
+  `ContentBookmarkCommentIntegrationTest`, `FestivalRepositoryIntegrationTest`(기존),
+  `AuthServiceRejoinTest.제재가_이어받아...`(`SUSPENDED` 기대, `PROFILE_REQUIRED` 반환 — 별도 확인 필요).
+- `docs/05`, `docs/13`의 "정확한 희망 인원" 서술을 현재 규칙으로 고쳤다.
+
 ## [탐색] 상태 문구 "진행 마감" 통일과 축제 기본 기간 한 달 (docs/33 순서 2)
 
 상태: Frontend 수정 완료. 보조색 통일은 보류

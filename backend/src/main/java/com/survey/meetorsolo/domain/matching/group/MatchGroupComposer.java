@@ -125,7 +125,7 @@ public class MatchGroupComposer {
             Map<PairKey, BigDecimal> pairScores
     ) {
         if (current.size() == groupSize) {
-            if (acceptsSize(current, groupSize)) {
+            if (acceptsGroupSize(current, groupSize)) {
                 combinations.add(new MatchGroupCombination(current, groupScore(current, pairScores)));
             }
             return;
@@ -170,8 +170,11 @@ public class MatchGroupComposer {
      *
      * <p>희망보다 큰 그룹은 누구에게도 강요하지 않는다. 희망보다 작은 그룹은
      * {@code allowMinimumTwo}에 동의한 사람만 들어간다 — 그 토글의 뜻이 정확히 이것이다.
+     *
+     * <p>proposal 생성도 이 규칙으로 최종 검증한다. 예전에는 생성 쪽에 "정확한 희망 인원만"이라는
+     * 옛 규칙이 남아, 여기서 만든 2인 조합이 생성 단계에서 전부 거절됐다.
      */
-    private boolean acceptsSize(List<MatchingCandidate> candidates, int groupSize) {
+    public static boolean acceptsGroupSize(List<MatchingCandidate> candidates, int groupSize) {
         return candidates.stream().allMatch(candidate -> {
             if (groupSize > candidate.preferredGroupSize()) return false;
             return groupSize == candidate.preferredGroupSize() || candidate.allowMinimumTwo();

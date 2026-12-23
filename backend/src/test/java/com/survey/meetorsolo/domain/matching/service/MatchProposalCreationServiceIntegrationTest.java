@@ -382,12 +382,32 @@ class MatchProposalCreationServiceIntegrationTest {
         assertLocked(9_120_002L);
     }
 
-    @Test void 서로_다른_preferredGroupSize를_거부한다() {
-        MatchGroupCombination group = prepareGroup(2);
+    /**
+     * 조합 단계는 희망 3인 두 명을 최소 2인 동의로 2인 조합으로 묶는다. 예전에는 생성 단계가 "정확한
+     * 희망 인원만" 받아 이 조합을 전부 거절했고, 그래서 토글을 켜도 매칭되지 않았다.
+     */
+    @Test void 희망_3인_두명이_최소_2인에_동의하면_2인_proposal을_생성한다() {
+        MatchGroupCombination group = prepareGroup(2, 3, true);
+        long attemptId = service.createInitial(group, TOKEN, NOW, Duration.ofSeconds(30)).attemptId();
+        assertThat(jdbc.queryForObject("SELECT target_group_size FROM match_attempts WHERE id=?", Integer.class, attemptId)).isEqualTo(2);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM match_proposals WHERE attempt_id=? AND status='SENT'", Integer.class, attemptId)).isEqualTo(2);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM match_pools WHERE id IN (" + ids(2) + ") AND status='PROPOSED'", Integer.class)).isEqualTo(2);
+    }
+
+    @Test void 희망보다_작은_그룹에_최소_2인_미동의자가_있으면_거부한다() {
+        MatchGroupCombination group = prepareGroup(2, 3, true);
         MatchingCandidate first = group.candidates().get(0);
         MatchingCandidate second = group.candidates().get(1);
-        MatchGroupCombination invalid = new MatchGroupCombination(List.of(first, candidate(second, second.memberId(), second.festivalId(), 3)), group.score());
-        assertRejectedWithoutCreatedRows(invalid);
+        MatchingCandidate notAgreed = new MatchingCandidate(second.poolId(), second.memberId(), second.checkinId(),
+                second.festivalId(), 3, false, second.enteredAt(), second.travelStyles());
+        assertRejectedWithoutCreatedRows(new MatchGroupCombination(List.of(first, notAgreed), group.score()));
+        assertLocked(9_120_002L);
+    }
+
+    @Test void 희망보다_큰_그룹은_거부한다() {
+        // 희망 2인 회원을 3인 그룹에 넣지 않는다. 최소 2인 동의는 작은 그룹에만 쓰인다.
+        MatchGroupCombination group = prepareGroup(3, 2, true);
+        assertRejectedWithoutCreatedRows(group);
         assertLocked(9_120_002L);
     }
 
@@ -608,14 +628,26 @@ class MatchProposalCreationServiceIntegrationTest {
     }
 
     private MatchGroupCombination prepareGroup(int size, List<CandidateProfile> profiles, BigDecimal groupScore) {
+        return prepareGroup(size, size, false, profiles, groupScore);
+    }
+
+    /** 그룹 인원과 희망 인원을 다르게 둔다. 최소 2인 동의로 묶인 조합을 만들 때 쓴다. */
+    private MatchGroupCombination prepareGroup(int size, int preferredSize, boolean allowMinimumTwo) {
+        return prepareGroup(size, preferredSize, allowMinimumTwo, IntStream.range(0, size)
+                        .mapToObj(index -> new CandidateProfile(List.of(TravelStyleCode.PHOTO), null)).toList(),
+                new BigDecimal("100.00"));
+    }
+
+    private MatchGroupCombination prepareGroup(int size, int preferredSize, boolean allowMinimumTwo,
+                                               List<CandidateProfile> profiles, BigDecimal groupScore) {
         jdbc.update("DELETE FROM user_blocks"); jdbc.update("DELETE FROM match_cooldowns");
         List<Long> poolIds = List.of(9_120_002L, 9_120_006L, 9_120_010L, 9_120_011L).subList(0, size);
-        for (long id : poolIds) jdbc.update("UPDATE match_pools SET preferred_group_size=?,status='LOCKED',locked_at=?,lock_token=?,search_expires_at=? WHERE id=?", size, NOW, TOKEN, NOW.plusMinutes(1), id);
+        for (long id : poolIds) jdbc.update("UPDATE match_pools SET preferred_group_size=?,allow_minimum_two=?,status='LOCKED',locked_at=?,lock_token=?,search_expires_at=? WHERE id=?", preferredSize, allowMinimumTwo, NOW, TOKEN, NOW.plusMinutes(1), id);
         List<MatchingCandidate> candidates = IntStream.range(0, poolIds.size()).mapToObj(index -> {
             long id = poolIds.get(index);
             CandidateProfile profile = profiles.get(index);
             return new MatchingCandidate(id, 9_110_000L + (id - 9_120_000L), id, 9_100_001L,
-                    size, false, NOW.minusSeconds(index), profile.tags(), profile.embedding());
+                    preferredSize, allowMinimumTwo, NOW.minusSeconds(index), profile.tags(), profile.embedding());
         }).toList();
         return new MatchGroupCombination(candidates, groupScore);
     }
