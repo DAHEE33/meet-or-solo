@@ -107,6 +107,9 @@ app:
     # IP 한도는 X-Forwarded-For 기준이라 꾸밀 수 있는 보조 장치다. 실제 방어선은 동시 상한이다.
     create-limit-per-ip-per-hour: ${DEMO_CREATE_LIMIT_PER_IP_PER_HOUR:10}
     active-account-cap: ${DEMO_ACTIVE_ACCOUNT_CAP:300}
+    # 가상 참가자 자동 수락·도착(docs/33 5.5). 통합 테스트만 끄고 동작을 직접 부른다.
+    partner-scheduler:
+      enabled: true
   admin:
     # 슈퍼관리자 ID/PW 로그인(docs/30). 셋 다 환경변수로만 주입하고 저장소에는 실제 값을
     # 넣지 않는다. username이나 password가 비어 있으면 계정을 만들지 않는다 —
