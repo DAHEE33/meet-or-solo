@@ -19,20 +19,20 @@ class DemoPartnerEntryServiceTest {
 
     @Test
     void 체험하기가_꺼져_있으면_체험자_신청에도_반응하지_않는다() {
-        service(false).onPoolEntered(new MatchPoolEnteredEvent(1L, 10L, 100L, 3, true));
+        service(false).onPoolEntered(new MatchPoolEnteredEvent(1L, 10L, 100L, 3, true, true));
 
         verifyNoInteractions(entryService, jdbc);
     }
 
     @Test
     void 일반_회원의_신청에는_반응하지_않는다() {
-        service(true).onPoolEntered(new MatchPoolEnteredEvent(1L, 10L, 100L, 3, false));
+        service(true).onPoolEntered(new MatchPoolEnteredEvent(1L, 10L, 100L, 3, true, false));
 
         verifyNoInteractions(entryService, jdbc);
     }
 
     private DemoPartnerEntryService service(boolean enabled) {
         return new DemoPartnerEntryService(new DemoProperties(enabled, Duration.ofHours(24), 10, 300),
-                entryService, jdbc, Clock.systemUTC());
+                entryService, jdbc, Clock.systemUTC(), new DemoGroupSizePicker());
     }
 }
