@@ -6,6 +6,7 @@ import {
   checkInNavigationTarget,
   consumeMatchRoomNotice,
   countdownSeconds,
+  displayedGroupSize,
   handleCancelCheckinDialogKeyDown,
   MatchBody,
   PreferenceGuideDialog,
@@ -360,6 +361,19 @@ describe('terminal retry form', () => {
     const enterPool = vi.fn();
     expect(submitPoolEntry(enterPool, null, 3, false)).toBeNull();
     expect(enterPool).not.toHaveBeenCalled();
+  });
+
+  it('재신청 form은 이전 pool 값이 아니라 로컬 선택값을 보여준다', () => {
+    // 이전 pool은 3명, 사용자가 4명을 눌렀다. 예전에는 3명이 그대로 보여 버튼이 안 눌리는 것 같았고
+    // 신청은 화면과 다른 4명으로 나갔다.
+    expect(displayedGroupSize(true, 4, 3, undefined)).toBe(4);
+    expect(displayedGroupSize(true, 2, 3, 3)).toBe(2);
+  });
+
+  it('신청 form이 아닌 대기·제안 화면은 서버 값을 보여준다', () => {
+    expect(displayedGroupSize(false, 3, 4, 4)).toBe(4);
+    expect(displayedGroupSize(false, 3, undefined, 2)).toBe(2);
+    expect(displayedGroupSize(false, 3, undefined, undefined)).toBe(3);
   });
 
   it('POST 실패 후 retry form의 선택값을 그대로 렌더링한다', () => {
