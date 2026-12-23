@@ -75,6 +75,32 @@ class MatchingOrchestrationServiceIntegrationTest {
                 + "(SELECT w.id FROM match_collection_windows w WHERE w.festival_id = p.festival_id)");
     }
 
+    /**
+     * 운영에서 재현된 결함의 하네스다. 희망 3인 두 명이 "인원이 적어도 진행"을 켜면 조합 단계는 2인으로
+     * 묶었지만, proposal 생성이 "정확한 희망 인원만" 받아 매 tick 실패하고 대기로 되돌렸다. 사용자에게는
+     * 탐색 시간이 끝날 때까지 아무 일도 일어나지 않는 것으로 보였다.
+     */
+    @Test void 희망_3인_두명이_최소_2인에_동의하면_scheduler_tick이_2인_proposal을_만든다() {
+        prepareTwoCandidates(3, true, true);
+        MatchingOrchestrationResult result = service.runTick();
+        assertThat(result.failedGroupCount()).isZero();
+        assertThat(result.createdAttemptIds()).hasSize(1);
+        long attemptId = result.createdAttemptIds().get(0);
+        assertThat(jdbc.queryForObject("SELECT target_group_size FROM match_attempts WHERE id=?", Integer.class, attemptId)).isEqualTo(2);
+        assertThat(memberPairs(result.createdAttemptIds())).containsExactly(List.of(9_110_001L, 9_110_002L));
+        assertThat(poolStatus(9_110_001L)).isEqualTo("PROPOSED");
+        assertThat(poolStatus(9_110_002L)).isEqualTo("PROPOSED");
+    }
+
+    @Test void 희망_3인_두명중_한명이라도_최소_2인에_동의하지_않으면_묶지_않고_대기로_둔다() {
+        prepareTwoCandidates(3, true, false);
+        MatchingOrchestrationResult result = service.runTick();
+        assertThat(result.failedGroupCount()).isZero();
+        assertThat(result.createdAttemptIds()).isEmpty();
+        assertThat(poolStatus(9_110_001L)).isEqualTo("WAITING");
+        assertThat(poolStatus(9_110_002L)).isEqualTo("WAITING");
+    }
+
     @Test void 그룹_생성실패후_token_owned_LOCKED를_즉시_release한다() {
         installMemberFailureTrigger();
         MatchingOrchestrationResult result;
@@ -206,6 +232,20 @@ class MatchingOrchestrationServiceIntegrationTest {
         insertEmbedding(9_110_006L, vectorLiteral("0.70711", "0.70711"), "COMPLETED");
         insertEmbedding(9_110_010L, swapEmbeddings ? angle85 : angle2, "COMPLETED");
         insertEmbedding(9_110_011L, swapEmbeddings ? angle2 : angle85, "COMPLETED");
+    }
+
+    /** 두 회원만 대기시키고 나머지는 후보에서 뺀다. */
+    private void prepareTwoCandidates(int preferredSize, boolean firstAllowsTwo, boolean secondAllowsTwo) {
+        jdbc.update("DELETE FROM user_blocks");
+        jdbc.update("DELETE FROM match_cooldowns");
+        jdbc.update("DELETE FROM match_opponent_exclusions");
+        jdbc.update("UPDATE match_pools SET status='PROPOSED' WHERE member_id NOT IN (9110001,9110002)");
+        jdbc.update("UPDATE match_pools SET status='WAITING', preferred_group_size=?, allow_minimum_two=?, "
+                + "entered_at=?, search_expires_at=? WHERE member_id=9110001",
+                preferredSize, firstAllowsTwo, ARRIVAL_BASE, SEARCH_EXPIRES_AT);
+        jdbc.update("UPDATE match_pools SET status='WAITING', preferred_group_size=?, allow_minimum_two=?, "
+                + "entered_at=?, search_expires_at=? WHERE member_id=9110002",
+                preferredSize, secondAllowsTwo, ARRIVAL_BASE.plusSeconds(5), SEARCH_EXPIRES_AT);
     }
 
     /** attempt별 회원 쌍. 첫 회원 id 순으로 정렬해 비교를 결정적으로 만든다. */

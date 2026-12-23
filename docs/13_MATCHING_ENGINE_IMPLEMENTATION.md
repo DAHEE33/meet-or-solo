@@ -361,7 +361,7 @@ double을 거치지 않기 때문에 부동소수점 오차에 의존하지 않�
 
 ## 10. 2~4인 그룹 조합
 
-`MatchGroupComposer`는 후보를 `(festivalId, preferredGroupSize)`로 나눈 뒤 정확한 희망 인원 크기의 모든 조합을 생성합니다.
+`MatchGroupComposer`는 후보를 `festivalId`로만 나눈 뒤 4·3·2인 크기의 모든 조합을 생성합니다. 조합은 구성원 각자의 희망 인원 이하여야 하고, 희망보다 작은 조합에 들어가는 회원은 `allowMinimumTwo`에 동의했어야 합니다(`acceptsGroupSize`). `MatchProposalCreationService`도 같은 메서드로 최종 검증합니다.
 
 그룹 점수는 그룹 내부 모든 2인 pair 점수의 평균입니다.
 

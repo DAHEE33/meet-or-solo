@@ -66,14 +66,31 @@ class MatchingThreeMemberScenarioIntegrationTest {
         assertProposedTrio(result.createdAttemptIds().get(0), 3);
     }
 
-    @Test void 희망인원_4명인_회원_3명은_scheduler_tick에서_그룹이_되지_않는다() {
+    @Test void 희망인원_4명인_회원_3명은_최소_2인에_동의하지_않으면_그룹이_되지_않는다() {
         prepareTrio(4);
+        jdbc.update("UPDATE match_pools SET allow_minimum_two=FALSE WHERE member_id IN (" + TRIO + ")");
 
         MatchingOrchestrationResult result = schedulerOrchestration.runTick();
 
         assertThat(result.createdAttemptIds()).as("result=%s", result).isEmpty();
+        assertThat(result.failedGroupCount()).as("result=%s", result).isZero();
         assertThat(result.claimedCount()).as("result=%s", result).isEqualTo(3);
         assertThat(result.releasedCount()).as("result=%s", result).isEqualTo(3);
+    }
+
+    /**
+     * 희망 인원은 상한이다(docs/05). 예전 기대값은 "그룹이 되지 않는다"였는데, fixture가 세 명 모두
+     * 최소 2인에 동의한 상태라 정책상으로는 3인 그룹이 맞다. proposal 생성이 옛 규칙으로 거절하던
+     * 결함 때문에 통과하고 있었다.
+     */
+    @Test void 희망인원_4명인_회원_3명이_최소_2인에_동의하면_3인_proposal을_만든다() {
+        prepareTrio(4);
+
+        MatchingOrchestrationResult result = schedulerOrchestration.runTick();
+
+        assertThat(result.createdAttemptIds()).as("result=%s", result).hasSize(1);
+        assertThat(result.failedGroupCount()).as("result=%s", result).isZero();
+        assertProposedTrio(result.createdAttemptIds().get(0), 3);
     }
 
     /**

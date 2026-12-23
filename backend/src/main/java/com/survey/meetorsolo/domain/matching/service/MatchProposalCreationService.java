@@ -6,6 +6,7 @@ import com.survey.meetorsolo.domain.matching.entity.MatchPool;
 import com.survey.meetorsolo.domain.matching.entity.MatchProposal;
 import com.survey.meetorsolo.domain.matching.event.MatchingStateChangedEvent;
 import com.survey.meetorsolo.domain.matching.group.MatchGroupCombination;
+import com.survey.meetorsolo.domain.matching.group.MatchGroupComposer;
 import com.survey.meetorsolo.domain.matching.group.MatchingCandidate;
 import com.survey.meetorsolo.domain.matching.repository.MatchAttemptMemberRepository;
 import com.survey.meetorsolo.domain.matching.repository.MatchAttemptRepository;
@@ -109,10 +110,11 @@ public class MatchProposalCreationService {
 
     private void validateCandidateShape(List<MatchingCandidate> candidates) {
         if (candidates.size() < 2 || candidates.size() > 4) fail("그룹 인원은 2~4명이어야 합니다.");
-        int preferredSize = candidates.get(0).preferredGroupSize();
         long festivalId = candidates.get(0).festivalId();
-        if (candidates.size() != preferredSize) fail("정확한 희망 인원으로만 proposal을 생성할 수 있습니다.");
-        if (candidates.stream().anyMatch(c -> c.preferredGroupSize() != preferredSize)) fail("희망 인원이 서로 다릅니다.");
+        // 조합 단계와 같은 규칙이어야 한다. 희망보다 큰 그룹은 불가, 작은 그룹은 최소 2인 동의자만.
+        if (!MatchGroupComposer.acceptsGroupSize(candidates, candidates.size())) {
+            fail("그룹 인원을 받아들이지 않는 회원이 포함되었습니다.");
+        }
         if (candidates.stream().anyMatch(c -> c.festivalId() != festivalId)) fail("축제가 서로 다릅니다.");
         if (new HashSet<>(candidates.stream().map(MatchingCandidate::poolId).toList()).size() != candidates.size())
             fail("poolId가 중복되었습니다.");
