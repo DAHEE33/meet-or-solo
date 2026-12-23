@@ -134,7 +134,7 @@ public class MatchPoolEntryService {
         // 위의 중복 신청 변환에 섞지 않도록 try 밖에서 발행한다.
         eventPublisher.publishEvent(new MatchPoolEnteredEvent(
                 memberId, savedPool.getId(), request.festivalId(), request.preferredGroupSize(),
-                member.isDemoVisitor()));
+                request.allowMinimumTwo(), member.isDemoVisitor()));
         return MatchPoolResponse.from(savedPool);
     }
 }

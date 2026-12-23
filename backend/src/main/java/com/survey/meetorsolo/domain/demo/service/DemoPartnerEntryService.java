@@ -30,8 +30,12 @@ import org.springframework.transaction.annotation.Transactional;
  * <p>가상 참가자 pool에는 체험자를 {@code demo_host_member_id}로 남긴다. 조합·생성 단계가 이 값으로
  * 가상 참가자를 자기 체험자에게만 묶는다.
  *
- * <p>2명 진행 동의({@code allowMinimumTwo})는 끈다. 체험자가 거절·이탈했을 때 남은 가상
- * 참가자끼리 "지금 인원으로 진행"이 되면 사람 없는 방이 생긴다. 가상 참가자는 늘 희망 인원에
+ * <p>모일 인원은 {@link DemoGroupSizePicker}가 정한다. 체험자가 "인원이 적어도 진행"을 켰으면 2명부터
+ * 희망 인원 중 하나다. 가상 참가자는 <b>그 인원을 희망 인원으로</b> 들어간다. 체험자는 자기 희망 이하이고
+ * 적은 인원에 동의했으므로 그 크기의 그룹에 들어갈 수 있다.
+ *
+ * <p>가상 참가자의 2명 진행 동의({@code allowMinimumTwo})는 끈다. 체험자가 거절·이탈했을 때 남은 가상
+ * 참가자끼리 "지금 인원으로 진행"이 되면 사람 없는 방이 생긴다. 가상 참가자는 늘 정해진 인원에
  * 딱 맞게 들어가므로 동의가 없어도 매칭에는 영향이 없다.
  */
 @Service
@@ -63,13 +67,15 @@ public class DemoPartnerEntryService {
     private final MatchPoolEntryService entryService;
     private final JdbcTemplate jdbc;
     private final Clock clock;
+    private final DemoGroupSizePicker groupSizes;
 
     public DemoPartnerEntryService(DemoProperties properties, MatchPoolEntryService entryService,
-            JdbcTemplate jdbc, Clock clock) {
+            JdbcTemplate jdbc, Clock clock, DemoGroupSizePicker groupSizes) {
         this.properties = properties;
         this.entryService = entryService;
         this.jdbc = jdbc;
         this.clock = clock;
+        this.groupSizes = groupSizes;
     }
 
     @EventListener
@@ -83,7 +89,8 @@ public class DemoPartnerEntryService {
         // 아직 대기 중일 수 있는데, 같은 체험자에게 묶여 있어 새 가상 참가자와 섞일 수 있다.
         releaseWaitingPartners(event.memberId(), now);
 
-        int needed = event.preferredGroupSize() - 1;
+        int groupSize = groupSizes.pick(event.preferredGroupSize(), event.allowMinimumTwo());
+        int needed = groupSize - 1;
         List<Long> partners = jdbc.queryForList(FREE_VIRTUALS, Long.class, needed);
         if (partners.size() < needed) {
             throw new BusinessException(ErrorCode.DEMO_PARTNERS_BUSY);
@@ -91,7 +98,7 @@ public class DemoPartnerEntryService {
         for (long partnerId : partners) {
             checkIn(partnerId, event.festivalId(), now);
             long poolId = entryService.enter(partnerId, new MatchPoolEntryRequest(
-                    event.festivalId(), event.preferredGroupSize(), false, List.of())).poolId();
+                    event.festivalId(), groupSize, false, List.of())).poolId();
             jdbc.update("UPDATE match_pools SET demo_host_member_id = ? WHERE id = ?", event.memberId(), poolId);
         }
     }

@@ -11,6 +11,7 @@ public record MatchPoolEnteredEvent(
         long poolId,
         long festivalId,
         int preferredGroupSize,
+        boolean allowMinimumTwo,
         boolean demoVisitor
 ) {
 }

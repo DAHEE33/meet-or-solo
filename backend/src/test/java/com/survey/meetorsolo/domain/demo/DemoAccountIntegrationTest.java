@@ -2,6 +2,10 @@ package com.survey.meetorsolo.domain.demo;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doReturn;
 
 import com.survey.meetorsolo.domain.auth.dto.AuthTokenResponse;
 import com.survey.meetorsolo.domain.auth.service.AuthService;
@@ -10,6 +14,7 @@ import com.survey.meetorsolo.domain.content.support.ContentTarget;
 import com.survey.meetorsolo.domain.content.support.ContentTargetType;
 import com.survey.meetorsolo.domain.demo.service.DemoAccountService;
 import com.survey.meetorsolo.domain.demo.service.DemoExpiryCleanupService;
+import com.survey.meetorsolo.domain.demo.service.DemoGroupSizePicker;
 import com.survey.meetorsolo.domain.demo.service.DemoPartnerAutomationService;
 import com.survey.meetorsolo.domain.demo.service.DemoVirtualParticipantBootstrap;
 import com.survey.meetorsolo.domain.demo.service.DemoWriteGuard;
@@ -47,6 +52,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.context.annotation.Primary;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.context.jdbc.Sql;
 import org.springframework.test.context.jdbc.SqlConfig;
 import org.testcontainers.containers.PostgreSQLContainer;
@@ -101,6 +107,8 @@ class DemoAccountIntegrationTest {
     @Autowired DemoExpiryCleanupService expiryCleanup;
     @Autowired DemoVirtualParticipantBootstrap partnerBootstrap;
     @Autowired DemoPartnerAutomationService partnerAutomation;
+    /** 무작위 인원은 단위 테스트가 다룬다. 여기서는 기본으로 희망 인원을 꽉 채운다. */
+    @MockitoSpyBean DemoGroupSizePicker groupSizes;
     @Autowired MatchProposalActionService proposalActions;
     @Autowired MatchPoolCancellationService poolCancellation;
     @Autowired DemoWriteGuard writeGuard;
@@ -119,6 +127,7 @@ class DemoAccountIntegrationTest {
         clock.reset(BASE_TIME.toInstant());
         // fixture가 members를 비우므로 가상 참가자 9명을 다시 준비한다.
         partnerBootstrap.ensureParticipants();
+        doAnswer(invocation -> invocation.getArgument(0)).when(groupSizes).pick(anyInt(), anyBoolean());
         jdbc.update("DELETE FROM match_attempt_members");
         jdbc.update("DELETE FROM match_proposals");
         jdbc.update("DELETE FROM match_attempts");
@@ -474,6 +483,23 @@ class DemoAccountIntegrationTest {
         assertThat(attemptMembers(result.createdAttemptIds())).containsExactly(
                 java.util.stream.Stream.concat(partners.stream(), java.util.stream.Stream.of(visitorId))
                         .sorted().toList());
+    }
+
+    @Test
+    void 인원이_적어도_진행을_켜면_희망보다_적은_인원으로도_모여_매칭된다() {
+        long visitorId = activeVisitor();
+        doReturn(2).when(groupSizes).pick(4, true);
+
+        enter(visitorId, 4);
+
+        List<Long> partners = partnersOf(visitorId);
+        assertThat(partners).as("4명 희망이지만 이번에는 2명이 모인다").hasSize(1);
+        clock.advance(Duration.ofSeconds(11));
+        MatchingOrchestrationResult result = orchestration.runTick();
+        assertThat(attemptMembers(result.createdAttemptIds()))
+                .containsExactly(java.util.stream.Stream.of(visitorId, partners.get(0)).sorted().toList());
+        assertThat(jdbc.queryForObject("SELECT target_group_size FROM match_attempts WHERE id = ?", Integer.class,
+                result.createdAttemptIds().get(0))).isEqualTo(2);
     }
 
     @Test
