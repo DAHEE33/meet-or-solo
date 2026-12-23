@@ -29,6 +29,13 @@ describe('LoginPage', () => {
     expect(html).toContain('이용약관');
   });
 
+  it('체험하기는 서버가 켜져 있다고 알려 주기 전에는 보이지 않는다', () => {
+    // DEMO_LOGIN_ENABLED가 꺼진 운영에서 버튼이 잠깐이라도 보이면 안 된다(docs/33 5.1).
+    const html = page('');
+    expect(html).not.toContain('체험하기');
+    expect(html).not.toContain('체험 모드');
+  });
+
   it('일반 OAuth 실패는 재시도 안내를 유지한다', () => {
     const html = page('?oauthError=oauth_failed');
     expect(html).toContain('잠시 후 다시 시도해 주세요');

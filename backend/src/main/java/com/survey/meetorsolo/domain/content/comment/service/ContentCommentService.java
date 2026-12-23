@@ -141,6 +141,10 @@ public class ContentCommentService {
     public ContentCommentResponse create(long memberId, ContentTarget target, String rawBody) {
         Member member = members.findById(memberId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.UNAUTHORIZED));
+        // 댓글은 실제 사용자에게 그대로 보인다. 누구나 만들 수 있는 체험 계정은 쓰지 못한다(docs/33 5.1).
+        if (member.isDemo()) {
+            throw new BusinessException(ErrorCode.DEMO_ACCOUNT_WRITE_RESTRICTED);
+        }
         // 닉네임이 없으면 댓글에 표시할 이름이 없다.
         if (Member.STATUS_PROFILE_REQUIRED.equals(member.getStatus())
                 || member.getNickname() == null || member.getNickname().isBlank()) {

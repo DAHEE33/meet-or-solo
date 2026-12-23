@@ -141,6 +141,9 @@ public class MatchProposalCreationService {
         List<Long> poolIds = pools.stream().map(MatchPool::getId).toList();
         List<Long> memberIds = pools.stream().map(MatchPool::getMemberId).toList();
         if (countValidCheckins(poolIds, now) != pools.size()) fail("유효하지 않은 check-in이 포함되었습니다.");
+        // DemoMatchingScope를 그룹 단위로 적용한다. 모두 체험 계정이거나 모두 일반 회원이어야 한다.
+        int demoMembers = countDemoMembers(memberIds);
+        if (demoMembers > 0 && demoMembers < memberIds.size()) fail("체험 계정과 일반 회원이 함께 포함되었습니다.");
         if (countActiveCooldowns(memberIds, now) > 0) fail("active cooldown 회원이 포함되었습니다.");
         memberPairLocks.lockAllMembers(memberIds);
         if (countBlocks(memberIds) > 0) fail("차단 관계 회원이 포함되었습니다.");
@@ -153,10 +156,16 @@ public class MatchProposalCreationService {
                 + "AND c.festival_id=p.festival_id AND c.status='ACTIVE' "
                 + "AND LEAST(c.expires_at, c.checked_in_at + INTERVAL '1 hour')>?", poolIds, now);
     }
+    private int countDemoMembers(List<Long> memberIds) {
+        return queryCount("SELECT count(*) FROM members WHERE demo_kind IS NOT NULL AND id IN ("
+                + placeholders(memberIds.size()) + ")", memberIds);
+    }
+    /** 체험 계정은 쿨타임을 받지 않는다(docs/33 5.2). 신청 단계와 같은 면제를 여기서도 적용한다. */
     private int countActiveCooldowns(List<Long> memberIds, OffsetDateTime now) {
         List<Object> args = new ArrayList<>(memberIds); args.add(now); args.add(now);
         return queryCount("SELECT count(*) FROM match_cooldowns WHERE member_id IN (" + placeholders(memberIds.size())
-                + ") AND status='ACTIVE' AND starts_at<=? AND expires_at>?", args);
+                + ") AND member_id NOT IN (SELECT id FROM members WHERE demo_kind IS NOT NULL)"
+                + " AND status='ACTIVE' AND starts_at<=? AND expires_at>?", args);
     }
     private int countBlocks(List<Long> memberIds) {
         List<Object> args = new ArrayList<>(memberIds); args.addAll(memberIds);

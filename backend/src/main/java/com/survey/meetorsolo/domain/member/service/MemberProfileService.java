@@ -136,7 +136,10 @@ public class MemberProfileService {
                 travelStyles.stream()
                         .map(MemberTravelStyle::getStyleCode)
                         .map(TravelStyleResponse::from)
-                        .toList()
+                        .toList(),
+                member.isDemoVisitor()
+                        ? new MemberProfileResponse.DemoInfo(member.getDemoExpiresAt())
+                        : null
         );
     }
 

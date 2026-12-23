@@ -56,7 +56,8 @@ public class MatchingBatchReader {
                 pool.getAllowMinimumTwo(), pool.getEnteredAt(), styles.getOrDefault(pool.getMemberId(), List.of()),
                 embeddings.get(pool.getMemberId())
         )).toList();
-        return new MatchingBatch(candidates, readBlockedPairs(memberIds), readExcludedPairs(candidates));
+        return new MatchingBatch(candidates, readBlockedPairs(memberIds), readExcludedPairs(candidates),
+                readDemoMemberIds(memberIds));
     }
     private Set<MemberPair> readBlockedPairs(List<Long> memberIds) {
         if (memberIds.size() < 2) return Set.of();
@@ -67,6 +68,13 @@ public class MatchingBatchReader {
                         + "WHERE blocker_member_id IN (" + placeholders + ") AND blocked_member_id IN (" + placeholders + ")",
                 (RowCallbackHandler) rs -> pairs.add(MemberPair.of(rs.getLong(1), rs.getLong(2))), args.toArray());
         return Set.copyOf(pairs);
+    }
+    /** 체험 계정(체험자·가상 참가자). 일반 회원과 섞이지 않게 조합에서 나눈다(docs/33 5.2). */
+    private Set<Long> readDemoMemberIds(List<Long> memberIds) {
+        if (memberIds.isEmpty()) return Set.of();
+        String placeholders = String.join(",", memberIds.stream().map(ignored -> "?").toList());
+        return Set.copyOf(jdbcTemplate.queryForList("SELECT id FROM members WHERE demo_kind IS NOT NULL AND id IN ("
+                + placeholders + ")", Long.class, memberIds.toArray()));
     }
     private Set<MatchOpponentPair> readExcludedPairs(List<MatchingCandidate> candidates) {
         if (candidates.size() < 2) return Set.of();
@@ -82,11 +90,22 @@ public class MatchingBatchReader {
         return Set.copyOf(pairs);
     }
     public record MatchingBatch(List<MatchingCandidate> candidates, Set<MemberPair> blockedPairs,
-                                Set<MatchOpponentPair> excludedPairs) {
+                                Set<MatchOpponentPair> excludedPairs, Set<Long> demoMemberIds) {
         public MatchingBatch {
             candidates = List.copyOf(candidates);
             blockedPairs = Set.copyOf(blockedPairs);
             excludedPairs = Set.copyOf(excludedPairs);
+            demoMemberIds = Set.copyOf(demoMemberIds);
+        }
+        /** 체험 계정이 없는 배치. */
+        public MatchingBatch(List<MatchingCandidate> candidates, Set<MemberPair> blockedPairs,
+                             Set<MatchOpponentPair> excludedPairs) {
+            this(candidates, blockedPairs, excludedPairs, Set.of());
+        }
+        /** 두 후보를 같은 조합에 넣을 수 있는지. 체험 계정과 일반 회원은 섞지 않는다. */
+        public boolean sameDemoScope(long leftMemberId, long rightMemberId) {
+            return DemoMatchingScope.compatible(
+                    demoMemberIds.contains(leftMemberId), demoMemberIds.contains(rightMemberId));
         }
     }
     public record MemberPair(long lowerMemberId, long higherMemberId) {

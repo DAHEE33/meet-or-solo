@@ -65,9 +65,12 @@ public class MatchPoolEntryService {
         if (!Member.STATUS_ACTIVE.equals(member.getStatus())) {
             throw new BusinessException(ErrorCode.MATCHING_INVALID_REQUEST, "프로필을 완료한 활성 회원만 매칭을 신청할 수 있습니다.");
         }
+        // 체험 계정은 매너온도 하한·쿨타임·완료 잠금을 받지 않는다(docs/33 5.2). 심사위원이 같은
+        // 기능을 여러 번 눌러 볼 수 있어야 한다. 일반 회원과는 매칭되지 않으므로 면제가 새지 않는다.
+        boolean demo = member.isDemo();
         // 온도 제한은 회원 status를 바꾸지 않는다(docs/19 4.3). 조회와 문의는 그대로 되고
         // 매칭 신청만 막힌다. 회복 경로는 만남 완료 보상과 시간 경과 회복 둘이다.
-        if (!MannerTemperaturePolicy.matchingAllowed(member.getMannerTemperature())) {
+        if (!demo && !MannerTemperaturePolicy.matchingAllowed(member.getMannerTemperature())) {
             throw new BusinessException(ErrorCode.MATCHING_TEMPERATURE_RESTRICTED);
         }
         if (pools.existsActiveByMemberId(memberId)) {
@@ -76,12 +79,12 @@ public class MatchPoolEntryService {
         if (groupMembers.existsActiveByMemberId(memberId)) {
             throw new BusinessException(ErrorCode.MATCHING_CONFLICT, "이미 활성 매칭 그룹에 참여 중입니다.");
         }
-        if (cooldowns.existsActive(memberId, now)) {
+        if (!demo && cooldowns.existsActive(memberId, now)) {
             throw new BusinessException(ErrorCode.MATCHING_CONFLICT, "cooldown 중에는 매칭을 신청할 수 없습니다.");
         }
         var completionLock = completionLocks.evaluate(
                 groups.findLatestHeldMeetingByMemberId(memberId).orElse(null), now);
-        if (completionLock.active()) {
+        if (!demo && completionLock.active()) {
             throw new BusinessException(ErrorCode.MATCHING_COMPLETION_LOCKED);
         }
         if (!meetingPoints.existsByFestivalIdAndStatus(

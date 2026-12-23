@@ -6,6 +6,9 @@ import AccountRestrictionNotice from '../components/common/AccountRestrictionNot
 import { sanctionNoticeApi } from '../api/sanctionNotice';
 import type { SanctionNotice } from '../api/types';
 import { getOAuthLoginPath, type OAuthProvider } from '../utils/oauth';
+import { demoApi, demoLandingPath } from '../api/demo';
+import DemoGuideDialog from '../components/demo/DemoGuideDialog';
+import { getOrCreateDemoDeviceId } from '../utils/demoDevice';
 
 /** 제재로 접근이 막혔을 때 서버가 붙이는 값. 사유·기간은 URL이 아니라 notice cookie로 온다. */
 const RESTRICTED_ERROR = 'account_restricted';
@@ -16,6 +19,10 @@ export default function LoginPage() {
   const restricted = oauthError === RESTRICTED_ERROR;
   const [loadingProvider, setLoadingProvider] = useState<OAuthProvider | null>(null);
   const [sanction, setSanction] = useState<SanctionNotice | null>(null);
+  const [demoEnabled, setDemoEnabled] = useState(false);
+  const [demoGuideOpen, setDemoGuideOpen] = useState(false);
+  const [demoStarting, setDemoStarting] = useState(false);
+  const [demoError, setDemoError] = useState<string | null>(null);
 
   useEffect(() => {
     const resetLoadingProvider = () => setLoadingProvider(null);
@@ -35,6 +42,30 @@ export default function LoginPage() {
       .catch(() => { /* 안내를 못 읽어도 로그인 화면은 그대로 쓸 수 있어야 한다. */ });
     return () => controller.abort();
   }, [restricted]);
+
+  // 체험하기는 심사 기간에만 켠다(docs/33 5.1). 꺼져 있거나 조회에 실패하면 버튼을 숨긴다.
+  useEffect(() => {
+    const controller = new AbortController();
+    demoApi.availability(controller.signal)
+      .then((loaded) => {
+        if (!controller.signal.aborted) setDemoEnabled(loaded.enabled);
+      })
+      .catch(() => { /* 버튼만 숨기면 된다. */ });
+    return () => controller.abort();
+  }, []);
+
+  const startDemo = async () => {
+    setDemoStarting(true);
+    setDemoError(null);
+    try {
+      const session = await demoApi.login(getOrCreateDemoDeviceId());
+      // 전체 페이지를 다시 불러와 새 session으로 시작한다.
+      window.location.assign(demoLandingPath(session.memberStatus));
+    } catch (error) {
+      setDemoError(error instanceof Error && error.message ? error.message : '체험 계정을 만들지 못했어요. 잠시 후 다시 시도해 주세요.');
+      setDemoStarting(false);
+    }
+  };
 
   const handleLogin = (provider: OAuthProvider) => {
     if (loadingProvider) return;
@@ -95,6 +126,16 @@ export default function LoginPage() {
                 >
                   {loadingProvider === 'naver' ? '네이버로 이동 중...' : '네이버로 시작하기'}
                 </button>
+                {demoEnabled && (
+                  <button
+                    type="button"
+                    onClick={() => setDemoGuideOpen(true)}
+                    disabled={loadingProvider !== null}
+                    className="h-14 w-full rounded-2xl border border-ink/15 bg-white px-5 text-[15px] font-bold text-ink transition-transform active:scale-[0.99]"
+                  >
+                    체험하기
+                  </button>
+                )}
               </>
             )}
         </div>
@@ -105,6 +146,13 @@ export default function LoginPage() {
           </p>
         )}
       </main>
+      <DemoGuideDialog
+        open={demoGuideOpen}
+        onClose={() => setDemoGuideOpen(false)}
+        onStart={startDemo}
+        starting={demoStarting}
+        errorMessage={demoError}
+      />
     </MobileLayout>
   );
 }

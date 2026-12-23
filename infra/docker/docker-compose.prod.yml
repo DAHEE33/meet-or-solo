@@ -172,6 +172,13 @@ services:
       # 1:1 문의 보관 기간 경과분 익명화(docs/29 5.6). 개인정보 보관 정책과 직결된다.
       INQUIRY_RETENTION_SCHEDULER_ENABLED: ${INQUIRY_RETENTION_SCHEDULER_ENABLED:-true}
 
+      # 심사용 체험 계정(docs/33 5.1). 기본은 꺼짐이고 심사 기간에만 .env에서 true로 켠다.
+      # 켜면 로그인 화면에 [체험하기]가 보이고 누구나 체험 계정을 만들 수 있다.
+      DEMO_LOGIN_ENABLED: ${DEMO_LOGIN_ENABLED:-false}
+      DEMO_ACCOUNT_TTL: ${DEMO_ACCOUNT_TTL:-24h}
+      DEMO_CREATE_LIMIT_PER_IP_PER_HOUR: ${DEMO_CREATE_LIMIT_PER_IP_PER_HOUR:-10}
+      DEMO_ACTIVE_ACCOUNT_CAP: ${DEMO_ACTIVE_ACCOUNT_CAP:-300}
+
       # --- 취향 임베딩 / 문의 --------------------------------------------------
       # 비면 임베딩 등록이 항상 EMBEDDING_API_FAILED로 실패한다.
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
