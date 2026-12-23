@@ -101,7 +101,9 @@ public class MatchingOrchestrationService {
                     releasedCount += releaseService.release(token, now).releasedCount();
                     if (evaluated) {
                         // 소유권을 잃었으면(느린 평가가 stale 회수된 경우) 종결도 이월도 하지 않는다.
-                        windowService.completeEvaluation(window.windowId(), window.festivalId(), token, now);
+                        // 구간 임대는 claimEvaluableWindows에서 baseToken으로 잡았다. pool용 구간별
+                        // token을 넘기면 항상 "소유권 없음"이 되어 잔여 후보가 이월되지 않는다.
+                        windowService.completeEvaluation(window.windowId(), window.festivalId(), baseToken, now);
                     }
                 } catch (RuntimeException closeFailure) {
                     log.error("수집 구간 종료 처리에 실패했습니다. windowId={}, token={}",
