@@ -97,7 +97,9 @@ class MatchingOrchestrationServiceTest {
         // 잔여 후보 이월은 종결과 같은 트랜잭션에서 일어난다. release가 먼저여야 잔여 후보가
         // WAITING으로 돌아와 이월 대상이 된다.
         order.verify(release).release(WINDOW_TOKEN, NOW);
-        order.verify(windows).completeEvaluation(WINDOW_ID, FESTIVAL_ID, WINDOW_TOKEN, NOW);
+        // 종결은 구간을 임대한 token(BASE_TOKEN)으로 해야 한다. 예전에는 pool용 WINDOW_TOKEN을
+        // 넘겨 소유권 확인이 항상 실패했고, 잔여 후보가 다음 구간으로 이월되지 않았다.
+        order.verify(windows).completeEvaluation(WINDOW_ID, FESTIVAL_ID, BASE_TOKEN, NOW);
     }
 
     @Test void 한_group_실패는_다른_group_생성을_막지_않는다() {
@@ -115,7 +117,7 @@ class MatchingOrchestrationServiceTest {
 
         assertThat(result.createdAttemptIds()).containsExactly(42L);
         assertThat(result.failedGroupCount()).isOne();
-        verify(windows).completeEvaluation(WINDOW_ID, FESTIVAL_ID, WINDOW_TOKEN, NOW);
+        verify(windows).completeEvaluation(WINDOW_ID, FESTIVAL_ID, BASE_TOKEN, NOW);
     }
 
     private void givenSingleWindowWithCandidates() {

@@ -198,6 +198,50 @@ class MatchingCollectionWindowIntegrationTest {
     }
 
     /**
+     * dev 2026-12-23 04:20 재현: 두 사람이 11초 차이로 신청해 다른 구간에 들어갔다.
+     * 먼저 들어온 사람은 혼자 평가된 뒤 다음 구간으로 이월돼, 늦게 온 사람과 묶여야 한다.
+     * tick이 두 번째 신청 <b>뒤</b>에 돈 경우다(두 번째 신청이 이미 새 구간을 열어 둠).
+     */
+    @Test
+    void 십일초_차이로_신청한_두_명은_이월된_구간에서_함께_매칭된다_tick이_두번째_신청_뒤() {
+        prepareEmbeddings(false);
+
+        enter(FIRST);
+        advanceSeconds(11);                 // 첫 구간 종료(t=10) 뒤, 아직 평가 전
+        enter(SECOND);                      // 새 구간을 연다
+
+        MatchingOrchestrationResult alone = orchestration.runTick();
+        assertThat(alone.createdAttemptIds()).as("첫 구간은 혼자라 제안 없음").isEmpty();
+        assertThat(poolStatus(FIRST)).isEqualTo("WAITING");
+
+        advanceSeconds(10);                 // 두 번째 구간 종료
+        MatchingOrchestrationResult together = orchestration.runTick();
+
+        assertThat(together.createdAttemptIds()).as("result=%s", together).hasSize(1);
+        assertThat(memberPairs()).containsExactly(List.of(FIRST, SECOND));
+    }
+
+    /** 같은 상황에서 tick이 두 번째 신청 <b>전</b>에 돈 경우다(이월이 새 구간을 연다). */
+    @Test
+    void 십일초_차이로_신청한_두_명은_이월된_구간에서_함께_매칭된다_tick이_두번째_신청_전() {
+        prepareEmbeddings(false);
+
+        enter(FIRST);
+        advanceSeconds(10);
+        MatchingOrchestrationResult alone = orchestration.runTick();
+        assertThat(alone.createdAttemptIds()).isEmpty();
+
+        advanceSeconds(1);
+        enter(SECOND);                      // 이월로 열린 구간에 합류해야 한다
+
+        advanceSeconds(10);
+        MatchingOrchestrationResult together = orchestration.runTick();
+
+        assertThat(together.createdAttemptIds()).as("result=%s", together).hasSize(1);
+        assertThat(memberPairs()).containsExactly(List.of(FIRST, SECOND));
+    }
+
+    /**
      * 첫 신청자가 취소해도 수집 종료 시각이 움직이지 않는다.
      *
      * <p>남은 후보의 {@code MIN(entered_at)}으로 구간을 다시 계산하면 종료가 뒤로 밀린다.
