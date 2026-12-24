@@ -10,6 +10,8 @@ import static org.mockito.Mockito.when;
 import com.survey.meetorsolo.domain.auth.jwt.JwtProvider;
 import com.survey.meetorsolo.domain.member.service.MemberAccessPolicy;
 import com.survey.meetorsolo.domain.member.service.SuspendedActivityPolicy;
+import com.survey.meetorsolo.global.exception.BusinessException;
+import com.survey.meetorsolo.global.error.ErrorCode;
 import jakarta.servlet.http.Cookie;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.ObjectProvider;
@@ -77,6 +79,19 @@ class MemberAccessInterceptorTest {
 
         verifyNoInteractions(accessPolicy);
         verifyNoInteractions(jwtProvider);
+    }
+
+    @Test
+    void 만료되거나_위조된_토큰은_비로그인으로_보고_통과시킨다() {
+        // 401을 내면 공개 조회까지 로그인으로 튕긴다. 로그인이 필요한 API는 controller가 401을 낸다.
+        when(jwtProvider.getMemberIdFromAccessToken(TOKEN))
+                .thenThrow(new BusinessException(ErrorCode.UNAUTHORIZED));
+
+        assertThat(interceptor.preHandle(
+                request("GET", "/api/festivals/144/comments"), new MockHttpServletResponse(), new Object()))
+                .isTrue();
+
+        verifyNoInteractions(accessPolicy);
     }
 
     private static MockHttpServletRequest request(String method, String uri) {
