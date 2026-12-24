@@ -218,7 +218,9 @@ class AuthServiceRejoinTest {
                 PROVIDER_USER_ID, "old@example.test", "원래닉네임", "https://image.example.test/old.png");
         member.completeProfile("원래닉네임", "old@example.test", "소개글",
                 new byte[]{1, 2}, new byte[]{3, 4});
-        member.suspend(WITHDRAWN_AT.minusDays(1), WITHDRAWN_AT.plusDays(30), "HARASSMENT");
+        // 정지 종료는 실제 현재 시각보다 뒤여야 한다. 로그인이 지난 정지를 실제 시각으로 풀기 때문이다
+        // (AuthService의 restoreExpiredSuspension). 고정 날짜로 두면 그 날짜가 지난 뒤 테스트가 깨진다.
+        member.suspend(WITHDRAWN_AT.minusDays(1), OffsetDateTime.now().plusYears(1), "HARASSMENT");
         member.withdraw(WITHDRAWN_AT, false, false);
         return member;
     }
