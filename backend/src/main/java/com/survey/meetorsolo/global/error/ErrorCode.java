@@ -14,6 +14,22 @@ public enum ErrorCode {
     ADMIN_LOGIN_FAILED(HttpStatus.UNAUTHORIZED, "ADMIN_LOGIN_FAILED",
             "아이디 또는 비밀번호가 올바르지 않습니다."),
     UNAUTHORIZED(HttpStatus.UNAUTHORIZED, "UNAUTHORIZED", "인증이 필요합니다."),
+    /** 체험하기가 꺼져 있다(docs/33 5.1). 심사 기간에만 켠다. */
+    DEMO_LOGIN_DISABLED(HttpStatus.NOT_FOUND, "DEMO_LOGIN_DISABLED", "지금은 체험하기를 이용할 수 없어요."),
+    DEMO_LOGIN_RATE_LIMITED(HttpStatus.TOO_MANY_REQUESTS, "DEMO_LOGIN_RATE_LIMITED",
+            "체험 계정을 너무 자주 만들었어요. 잠시 후 다시 시도해 주세요."),
+    DEMO_ACCOUNT_CAP_REACHED(HttpStatus.SERVICE_UNAVAILABLE, "DEMO_ACCOUNT_CAP_REACHED",
+            "체험 계정이 모두 사용 중이에요. 잠시 후 다시 시도해 주세요."),
+    DEMO_ACCOUNT_EXPIRED(HttpStatus.UNAUTHORIZED, "DEMO_ACCOUNT_EXPIRED",
+            "체험 시간이 끝났어요. 다시 체험하려면 [체험하기]를 눌러 주세요."),
+    /** 댓글·후기·문의는 실제 사용자에게 보이거나 운영자가 처리하므로 체험 계정은 작성할 수 없다. */
+    DEMO_ACCOUNT_WRITE_RESTRICTED(HttpStatus.FORBIDDEN, "DEMO_ACCOUNT_WRITE_RESTRICTED",
+            "체험 계정은 작성할 수 없어요."),
+    /** 체험자 전용 기능을 일반 회원이 호출했다. */
+    DEMO_ACCOUNT_REQUIRED(HttpStatus.FORBIDDEN, "DEMO_ACCOUNT_REQUIRED", "체험 계정에서만 쓸 수 있어요."),
+    /** 가상 참가자가 모두 다른 체험 매칭에 들어가 있다(docs/33 5.5). */
+    DEMO_PARTNERS_BUSY(HttpStatus.SERVICE_UNAVAILABLE, "DEMO_PARTNERS_BUSY",
+            "지금은 함께할 가상 참가자가 모자라요. 잠시 후 다시 신청해 주세요."),
     FORBIDDEN(HttpStatus.FORBIDDEN, "FORBIDDEN", "접근 권한이 없습니다."),
     MATCHING_INVALID_REQUEST(HttpStatus.BAD_REQUEST, "MATCHING_INVALID_REQUEST", "매칭 요청이 올바르지 않습니다."),
     MATCHING_RESOURCE_NOT_FOUND(HttpStatus.NOT_FOUND, "MATCHING_RESOURCE_NOT_FOUND", "매칭 리소스를 찾을 수 없습니다."),

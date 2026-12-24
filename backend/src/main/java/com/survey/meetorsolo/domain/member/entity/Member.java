@@ -26,6 +26,10 @@ public class Member {
     public static final String PROVIDER_NAVER = "NAVER";
     /** 슈퍼관리자 로컬 계정. 소셜 제공자가 아니라 자체 ID/PW 계정을 뜻한다(docs/30). */
     public static final String PROVIDER_LOCAL = "LOCAL";
+    /** 심사용 체험 계정과 가상 참가자(docs/33 5.1). 소셜 계정이 아니다. */
+    public static final String PROVIDER_DEMO = "DEMO";
+    public static final String DEMO_KIND_VISITOR = "VISITOR";
+    public static final String DEMO_KIND_VIRTUAL = "VIRTUAL";
     public static final String ROLE_USER = "USER";
     public static final String ROLE_ADMIN = "ADMIN";
     public static final String STATUS_PROFILE_REQUIRED = "PROFILE_REQUIRED";
@@ -101,6 +105,21 @@ public class Member {
      */
     @Column(name = "test_account", nullable = false)
     private boolean testAccount = false;
+
+    /**
+     * 체험 계정 종류. 일반 회원은 {@code null}이다(docs/33 5.1).
+     *
+     * <p>체험 계정은 {@code VISITOR}·{@code VIRTUAL}끼리만 매칭된다. 누구나 누를 수 있는 버튼으로
+     * 만들어지는 계정이라 실제 사용자와 섞이면 현장에 가지 않고 실제 매칭에 들어갈 수 있다.
+     */
+    @Column(name = "demo_kind", length = 20)
+    private String demoKind;
+
+    @Column(name = "demo_expires_at")
+    private OffsetDateTime demoExpiresAt;
+
+    @Column(name = "demo_device_id", length = 64)
+    private String demoDeviceId;
 
     @Column(name = "last_login_at")
     private OffsetDateTime lastLoginAt;
@@ -202,6 +221,36 @@ public class Member {
         member.role = ROLE_ADMIN;
         member.status = STATUS_ACTIVE;
         member.markLoggedIn();
+        return member;
+    }
+
+    /**
+     * 로그인 화면 [체험하기]로 만드는 체험 계정(docs/33 5.1).
+     *
+     * <p>일반 가입과 같이 {@code PROFILE_REQUIRED}로 시작해 프로필 입력을 거친다. 여행 스타일
+     * 입력이 매칭의 핵심이라 심사에서 보여 줘야 하기 때문이다. 현장에 가지 않고 체크인·도착할 수
+     * 있도록 테스트 계정으로 만든다.
+     */
+    public static Member createDemoVisitor(
+            String providerUserId, String nickname, String deviceId, OffsetDateTime expiresAt) {
+        Member member = new Member(PROVIDER_DEMO, providerUserId, null, nickname, null);
+        member.demoKind = DEMO_KIND_VISITOR;
+        member.demoDeviceId = deviceId;
+        member.demoExpiresAt = expiresAt;
+        member.testAccount = true;
+        member.markLoggedIn();
+        return member;
+    }
+
+    /**
+     * 체험 매칭에 함께 들어가는 가상 참가자(docs/33 5.5). 로그인하지 않으며 서버가 사람 역할만
+     * 대신한다. 프로필 입력 없이 바로 매칭에 들어갈 수 있도록 {@code ACTIVE}로 만든다.
+     */
+    public static Member createDemoVirtual(String providerUserId, String nickname) {
+        Member member = new Member(PROVIDER_DEMO, providerUserId, null, nickname, null);
+        member.demoKind = DEMO_KIND_VIRTUAL;
+        member.status = STATUS_ACTIVE;
+        member.testAccount = true;
         return member;
     }
 
@@ -630,6 +679,40 @@ public class Member {
 
     public boolean isTestAccount() {
         return testAccount;
+    }
+
+    /** 체험자 또는 가상 참가자. 매칭 격리의 기준이다. */
+    public boolean isDemo() {
+        return demoKind != null;
+    }
+
+    public boolean isDemoVisitor() {
+        return DEMO_KIND_VISITOR.equals(demoKind);
+    }
+
+    /**
+     * 가상 참가자. 체험자와 달리 쿨타임·완료 잠금·매너온도 제한을 받지 않는다(docs/33 5.2).
+     * 9명이 모든 체험자의 매칭에 계속 다시 들어가야 하기 때문이다.
+     */
+    public boolean isDemoVirtual() {
+        return DEMO_KIND_VIRTUAL.equals(demoKind);
+    }
+
+    public String getDemoKind() {
+        return demoKind;
+    }
+
+    public OffsetDateTime getDemoExpiresAt() {
+        return demoExpiresAt;
+    }
+
+    public String getDemoDeviceId() {
+        return demoDeviceId;
+    }
+
+    /** 만료 시각이 지난 체험자. 로그인·요청·token 갱신이 모두 막힌다. */
+    public boolean isExpiredDemoVisitor(OffsetDateTime now) {
+        return isDemoVisitor() && !now.isBefore(demoExpiresAt);
     }
 
     /**

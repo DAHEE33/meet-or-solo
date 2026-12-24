@@ -25,6 +25,8 @@ import MobileLayout from '../components/layout/MobileLayout';
 import PageHeader from '../components/layout/PageHeader';
 import Spinner from '../components/common/Spinner';
 import MannerTemperatureBadge from '../components/member/MannerTemperatureBadge';
+import DemoGuideDialog from '../components/demo/DemoGuideDialog';
+import DemoResetDialog from '../components/demo/DemoResetDialog';
 
 /** 마이페이지 요약에 보여줄 찜 항목 수. 전체는 /mypage/favorites에서 본다. */
 const FAVORITE_PREVIEW_LIMIT = 6;
@@ -54,6 +56,8 @@ export function mergeFavoritePreview(
 export default function MyPage() {
   const navigate = useNavigate();
   const [profile, setProfile] = useState<MemberProfile | null>(null);
+  const [demoGuideOpen, setDemoGuideOpen] = useState(false);
+  const [demoResetOpen, setDemoResetOpen] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [preferenceState, setPreferenceState] = useState<PreferenceState>('LOADING');
   const [isLoggingOut, setIsLoggingOut] = useState(false);
@@ -203,6 +207,33 @@ export default function MyPage() {
         {profile?.sanction && (
           <AccountRestrictionNotice notice={profile.sanction} prominent />
         )}
+
+        {/* 체험 계정(docs/33 5.3). 상단 띠와 같은 초기화를 여기서도 할 수 있다. */}
+        {profile?.demo && (
+          <section aria-label="체험 계정" className="flex flex-col gap-3 rounded-3xl bg-ink p-5 text-white">
+            <div className="flex flex-col gap-1">
+              <h2 className="text-[15px] font-bold">체험 계정으로 둘러보는 중이에요</h2>
+              <p className="text-[13px] text-white/70">처음부터 다시 해 보고 싶으면 상태를 초기화하세요.</p>
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => setDemoGuideOpen(true)}
+                className="h-11 rounded-2xl bg-white/15 text-[13px] font-semibold text-white"
+              >
+                체험 계정 안내 다시 보기
+              </button>
+              <button
+                type="button"
+                onClick={() => setDemoResetOpen(true)}
+                className="h-11 rounded-2xl bg-coral text-[13px] font-bold text-white"
+              >
+                상태 초기화하기
+              </button>
+            </div>
+          </section>
+        )}
+
 
         {/* 프로필 카드 */}
         <section className="relative flex items-center gap-4 rounded-3xl bg-white p-5 pr-12 shadow-[0_1px_8px_rgba(34,48,62,0.05)]">
@@ -387,6 +418,9 @@ export default function MyPage() {
           회원 탈퇴
         </button>
       </main>
+
+      <DemoGuideDialog open={demoGuideOpen} onClose={() => setDemoGuideOpen(false)} />
+      <DemoResetDialog open={demoResetOpen} onClose={() => setDemoResetOpen(false)} />
 
       {isWithdrawalOpen && (
         <WithdrawalConfirmDialog

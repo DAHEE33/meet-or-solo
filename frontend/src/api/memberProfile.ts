@@ -27,6 +27,8 @@ export type MemberProfile = {
   /** 제재 중일 때만 채워진다. 화면이 활동 UI를 미리 막는 데 쓴다. */
   sanction: SanctionNotice | null;
   travelStyles: TravelStyle[];
+  /** 체험자일 때만 채워진다(docs/33 5.1). 일반 회원과 예전 응답에는 없다. */
+  demo?: { expiresAt: string } | null;
 };
 
 export type UpdateMemberProfileRequest = {

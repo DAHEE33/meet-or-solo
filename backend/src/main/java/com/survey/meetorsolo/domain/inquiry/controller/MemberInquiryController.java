@@ -1,6 +1,7 @@
 package com.survey.meetorsolo.domain.inquiry.controller;
 
 import com.survey.meetorsolo.domain.auth.jwt.JwtProvider;
+import com.survey.meetorsolo.domain.demo.service.DemoWriteGuard;
 import com.survey.meetorsolo.domain.inquiry.dto.InquiryCreateRequest;
 import com.survey.meetorsolo.domain.inquiry.dto.InquiryDetailResponse;
 import com.survey.meetorsolo.domain.inquiry.dto.InquiryListResponse;
@@ -38,10 +39,13 @@ public class MemberInquiryController {
 
     private final InquiryService inquiries;
     private final JwtProvider jwtProvider;
+    private final DemoWriteGuard demoWriteGuard;
 
-    public MemberInquiryController(InquiryService inquiries, JwtProvider jwtProvider) {
+    public MemberInquiryController(
+            InquiryService inquiries, JwtProvider jwtProvider, DemoWriteGuard demoWriteGuard) {
         this.inquiries = inquiries;
         this.jwtProvider = jwtProvider;
+        this.demoWriteGuard = demoWriteGuard;
     }
 
     @PostMapping
@@ -49,8 +53,10 @@ public class MemberInquiryController {
             @CookieValue(name = ACCESS_TOKEN_COOKIE, required = false) String accessToken,
             @Valid @RequestBody InquiryCreateRequest request
     ) {
+        long memberId = memberId(accessToken);
+        demoWriteGuard.requireNotDemo(memberId);
         InquiryDetailResponse created = inquiries.create(
-                memberId(accessToken), request.category(), request.title(), request.body());
+                memberId, request.category(), request.title(), request.body());
         return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.success(created));
     }
 
@@ -93,8 +99,10 @@ public class MemberInquiryController {
             @PathVariable long inquiryId,
             @Valid @RequestBody InquiryMessageCreateRequest request
     ) {
+        long memberId = memberId(accessToken);
+        demoWriteGuard.requireNotDemo(memberId);
         InquiryDetailResponse updated = inquiries.addMessage(
-                memberId(accessToken), inquiryId, request.body());
+                memberId, inquiryId, request.body());
         return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.success(updated));
     }
 

@@ -6,6 +6,7 @@ import {
   checkInNavigationTarget,
   consumeMatchRoomNotice,
   countdownSeconds,
+  displayedGroupSize,
   handleCancelCheckinDialogKeyDown,
   MatchBody,
   PreferenceGuideDialog,
@@ -360,6 +361,32 @@ describe('terminal retry form', () => {
     const enterPool = vi.fn();
     expect(submitPoolEntry(enterPool, null, 3, false)).toBeNull();
     expect(enterPool).not.toHaveBeenCalled();
+  });
+
+  it('재신청 form은 이전 pool 값이 아니라 로컬 선택값을 보여준다', () => {
+    // 이전 pool은 3명, 사용자가 4명을 눌렀다. 예전에는 3명이 그대로 보여 버튼이 안 눌리는 것 같았고
+    // 신청은 화면과 다른 4명으로 나갔다.
+    expect(displayedGroupSize(true, 4, 3, undefined)).toBe(4);
+    expect(displayedGroupSize(true, 2, 3, 3)).toBe(2);
+  });
+
+  it('신청 form이 아닌 대기·제안 화면은 서버 값을 보여준다', () => {
+    expect(displayedGroupSize(false, 3, 4, 4)).toBe(4);
+    expect(displayedGroupSize(false, 3, undefined, 2)).toBe(2);
+    expect(displayedGroupSize(false, 3, undefined, undefined)).toBe(3);
+  });
+
+  it('제안이 있으면 희망 인원이 아니라 실제로 묶인 인원을 보여준다', () => {
+    // 3명 희망 + 최소 2인 동의로 2명이 묶였다. 예전에는 "목표 인원 3명이 모였어요"로 나왔다.
+    expect(displayedGroupSize(false, 3, 3, 2)).toBe(2);
+    // 탐색 중에는 제안이 없으니 희망 인원 그대로다.
+    expect(displayedGroupSize(false, 2, 3, undefined)).toBe(3);
+  });
+
+  it('최초 제안 카드는 모인 인원으로 안내한다', () => {
+    const content = text(renderNode(MatchBody(bodyProps({ status: 'INITIAL_PROPOSAL', groupSize: 2 }))));
+    expect(content).toContain('2명이 모였어요. 함께 떠나볼까요?');
+    expect(content).not.toContain('목표 인원');
   });
 
   it('POST 실패 후 retry form의 선택값을 그대로 렌더링한다', () => {

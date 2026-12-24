@@ -40,6 +40,25 @@ class MatchGroupComposerTest {
     }
 
     @Test
+    void 그룹_전체_조건을_통과하지_못한_조합은_고르지_않고_다음_조합을_고른다() {
+        // 가상 참가자끼리만 묶인 그룹 금지(docs/33 5.5)처럼 쌍으로는 표현할 수 없는 조건이다.
+        List<MatchingCandidate> candidates = List.of(
+                candidate(1, 3, PHOTO), candidate(2, 3, PHOTO), candidate(3, 3, PHOTO));
+
+        List<MatchGroupCombination> groups = composer.compose(candidates, (left, right) -> true,
+                group -> group.stream().anyMatch(candidate -> candidate.poolId() == 1L));
+
+        assertThat(groups).hasSize(1);
+        assertThat(groups.get(0).candidates()).extracting(MatchingCandidate::poolId).containsExactly(1L, 2L, 3L);
+        assertThat(composer.compose(candidates, (left, right) -> true,
+                group -> group.stream().noneMatch(candidate -> candidate.poolId() == 1L)))
+                .as("1번 없이 가능한 조합은 2·3번 2인뿐이다")
+                .singleElement()
+                .satisfies(group -> assertThat(group.candidates()).extracting(MatchingCandidate::poolId)
+                        .containsExactly(2L, 3L));
+    }
+
+    @Test
     void 그룹_점수는_내부의_모든_pair_점수_평균이다() {
         List<MatchingCandidate> candidates = List.of(
                 candidate(1, 3, PHOTO, FOOD),

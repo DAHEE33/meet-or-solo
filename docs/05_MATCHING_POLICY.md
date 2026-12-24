@@ -757,11 +757,16 @@ FOR UPDATE SKIP LOCKED;
 
 ## 최초 그룹 조합 정책
 
-- 같은 축제와 같은 `preferred_group_size`를 선택한 후보끼리만 그룹을 구성한다.
-- 그룹의 실제 인원은 후보들이 선택한 `preferred_group_size`와 정확히 같아야 한다.
-- `allow_minimum_two`는 최초 목표 인원 그룹 조합의 scoring에는 사용하지 않는다.
-  목표 인원 미달 round 2와 확정 후 현재 인원이 2명으로 감소한 group의 유지
-  판단에 사용한다.
+- 같은 축제 후보끼리 그룹을 구성한다. 희망 인원은 상한이다(커밋 `37e57dd`).
+- 그룹 인원은 구성원 **각자의 `preferred_group_size` 이하**여야 한다. 원하지 않은 큰 그룹에 넣지 않는다.
+- 자기 희망보다 작은 그룹에 들어가는 회원은 `allow_minimum_two = true`여야 한다.
+- 큰 조합을 먼저 고른다. 희망 인원이 모일 수 있으면 작은 그룹으로 쪼개지 않는다.
+- proposal 생성은 같은 규칙(`MatchGroupComposer.acceptsGroupSize`)으로 최종 검증한다.
+  `match_attempts.target_group_size`는 실제 그룹 인원이다.
+- 2026-12-23 수정: 조합 규칙을 바꿀 때 proposal 생성 검증이 "정확한 희망 인원만"으로 남아,
+  최소 2인 동의로 묶인 조합이 매번 생성 단계에서 거절됐다(`docs/33` 4.3).
+- `allow_minimum_two`는 목표 인원 미달 round 2와 확정 후 현재 인원이 2명으로 감소한 group의
+  유지 판단에도 사용한다.
 - 그룹 점수는 그룹 내부 모든 2인 pair의 정형 여행 스타일 점수 평균이다.
 - 모든 호환 조합을 계산한 뒤 그룹 점수 내림차순, 오래된 `entered_at`, 작은 `pool_id` 순으로 정렬한다.
 - 정렬된 조합부터 동일 회원과 pool의 중복 배정을 막으며 결정적 greedy 방식으로 선택한다.

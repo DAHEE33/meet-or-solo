@@ -10,6 +10,24 @@ export type CurrentCheckinState =
   | { status: 'loaded'; checkin: CurrentCheckinResponse | null }
   | { status: 'error' };
 
+/** 만료 직후 서버가 확실히 만료로 판정하도록 1초 늦게 다시 읽는다. */
+const EXPIRY_REFRESH_MARGIN_MS = 1_000;
+/**
+ * 기기 시계가 서버보다 빠르면 만료 전에 다시 읽고, 서버는 같은 만료 시각을 돌려준다. 그때 바로
+ * 다시 읽는 반복을 막는다.
+ */
+const MIN_EXPIRY_REFRESH_DELAY_MS = 5_000;
+/** setTimeout이 받는 최대 지연(약 24.8일). 넘기면 바로 실행된다. */
+const MAX_TIMEOUT_MS = 2_147_483_647;
+
+/** 체크인 만료 시각에 맞춰 다시 읽기까지 기다릴 시간. 시각을 읽을 수 없으면 null이다. */
+export function checkinExpiryRefreshDelayMs(expiresAt: string, nowMs: number): number | null {
+  const expiresAtMs = new Date(expiresAt).getTime();
+  if (!Number.isFinite(expiresAtMs)) return null;
+  const delay = expiresAtMs - nowMs + EXPIRY_REFRESH_MARGIN_MS;
+  return Math.min(Math.max(delay, MIN_EXPIRY_REFRESH_DELAY_MS), MAX_TIMEOUT_MS);
+}
+
 export function useCurrentCheckin() {
   const [state, setState] = useState<CurrentCheckinState>({ status: 'loading' });
   const [isCancelling, setIsCancelling] = useState(false);
@@ -53,6 +71,21 @@ export function useCurrentCheckin() {
     document.addEventListener('visibilitychange', handleVisibility);
     return () => document.removeEventListener('visibilitychange', handleVisibility);
   }, [refresh]);
+
+  /**
+   * 만료 시각이 되면 체크인을 다시 읽는다.
+   *
+   * 화면을 켜 둔 채 만료되면 탭 전환이 없어 위 재조회가 일어나지 않는다. 그러면 카드에 "체크인됨"이
+   * 남고, 그 카드를 믿고 신청하면 backend가 거절한다.
+   */
+  const expiresAt = state.status === 'loaded' ? state.checkin?.expiresAt : undefined;
+  useEffect(() => {
+    if (!expiresAt) return undefined;
+    const delay = checkinExpiryRefreshDelayMs(expiresAt, Date.now());
+    if (delay === null) return undefined;
+    const timer = window.setTimeout(() => void refresh(), delay);
+    return () => window.clearTimeout(timer);
+  }, [expiresAt, refresh]);
 
   const cancel = useCallback(async () => {
     if (isCancelling) return false;

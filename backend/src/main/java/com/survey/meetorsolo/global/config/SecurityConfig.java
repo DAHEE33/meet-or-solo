@@ -24,7 +24,7 @@ public class SecurityConfig {
                 .httpBasic(basic -> basic.disable())
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers("/api/auth/kakao/**", "/api/auth/naver/**",
-                                "/api/auth/admin/**", "/api/health").permitAll()
+                                "/api/auth/admin/**", "/api/auth/demo/**", "/api/health").permitAll()
                         .anyRequest().permitAll()
                 )
                 .build();

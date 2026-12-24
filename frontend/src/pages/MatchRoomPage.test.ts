@@ -377,6 +377,59 @@ describe('MatchRoomContent', () => {
     expect(content).not.toContain('못 갈 것 같아요');
   });
 
+  // 다른 사람들은 이미 만났고 나는 아직 오지 않았다. 먼저 갈게요는 도착한 사람 것이므로
+  // 참여 취소가 보여야 하고, 서버도 이 경우 취소를 받는다(MatchCancellationService).
+  it('다른 사람들이 이미 만났어도 도착 전이면 참여 취소와 안내가 보이고 먼저 갈게요는 없다', () => {
+    const current: CurrentMatchGroup = {
+      ...group(),
+      currentMemberId: 1,
+      meetingHeld: true,
+      members: [
+        {
+          memberId: 1,
+          nickname: '여행자A',
+          profileImageUrl: null,
+          status: 'JOINED',
+          arrivalMinutes: null,
+          arrivalTimeSelectedAt: null,
+          arrivedAt: null,
+        },
+        {
+          memberId: 2,
+          nickname: '여행자B',
+          profileImageUrl: null,
+          status: 'ARRIVED',
+          arrivalMinutes: 0,
+          arrivalTimeSelectedAt: '2026-07-27T12:00:00+09:00',
+          arrivedAt: '2026-07-27T12:05:00+09:00',
+        },
+        {
+          memberId: 3,
+          nickname: '여행자C',
+          profileImageUrl: null,
+          status: 'ARRIVED',
+          arrivalMinutes: 0,
+          arrivalTimeSelectedAt: '2026-07-27T12:00:00+09:00',
+          arrivedAt: '2026-07-27T12:05:00+09:00',
+        },
+      ],
+    };
+    const tree = renderNode(MatchRoomContent({
+      state: {
+        status: 'READY', group: current, events: [], error: null, eventsError: null,
+        actionError: null, isSubmitting: false,
+      },
+      onRetry: vi.fn(),
+      onSelectArrivalTime: vi.fn(),
+      onCancel: vi.fn(),
+      nowEpochMs: Date.parse('2026-07-27T12:10:00+09:00'),
+    }));
+    const content = text(tree);
+    expect(content).toContain('못 갈 것 같아요');
+    expect(content).toContain('다른 참여자들은 이미 만났어요. 오기 어려우면 알려 주세요.');
+    expect(content).not.toContain('먼저 갈게요');
+  });
+
   it('meetingHeld가 false면 도착한 사람에게도 참여 취소만 보인다', () => {
     const current: CurrentMatchGroup = {
       ...group(),

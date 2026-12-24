@@ -35,6 +35,25 @@ public record MatchingRestrictionResponse(
         );
     }
 
+    /**
+     * 제한을 받지 않는 체험 계정의 응답(docs/33 5.2). 신청 단계와 같은 면제를 화면에도 알려야
+     * 화면이 신청 버튼을 막지 않는다.
+     */
+    public static MatchingRestrictionResponse unrestricted(
+            int penaltyScore,
+            BigDecimal mannerTemperature,
+            OffsetDateTime now
+    ) {
+        return new MatchingRestrictionResponse(
+                penaltyScore,
+                mannerTemperature,
+                CooldownResponse.inactive(),
+                new CompletionLockResponse(false, null, null, null, null, 0),
+                new TemperatureLimitResponse(false, MannerTemperaturePolicy.MATCHING_MINIMUM),
+                now
+        );
+    }
+
     private static CooldownResponse activeCooldown(MatchCooldown cooldown, OffsetDateTime now) {
         long remainingSeconds = Math.max(0, Duration.between(now, cooldown.getExpiresAt()).toSeconds());
         return new CooldownResponse(

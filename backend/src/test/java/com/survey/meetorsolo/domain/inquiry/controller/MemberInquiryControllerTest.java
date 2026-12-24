@@ -12,6 +12,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.survey.meetorsolo.domain.auth.jwt.JwtProvider;
+import com.survey.meetorsolo.domain.demo.service.DemoWriteGuard;
 import com.survey.meetorsolo.domain.inquiry.dto.InquiryDetailResponse;
 import com.survey.meetorsolo.domain.inquiry.dto.InquiryUnreadCountResponse;
 import com.survey.meetorsolo.domain.inquiry.entity.InquiryCategory;
@@ -43,6 +44,7 @@ class MemberInquiryControllerTest {
     @Autowired MockMvc mockMvc;
     @MockitoBean JwtProvider jwtProvider;
     @MockitoBean InquiryService inquiries;
+    @MockitoBean DemoWriteGuard demoWriteGuard;
 
     private Cookie cookie() {
         when(jwtProvider.getMemberIdFromAccessToken(TOKEN)).thenReturn(MEMBER_ID);

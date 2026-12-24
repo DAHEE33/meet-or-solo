@@ -23,6 +23,33 @@ public interface MemberRepository extends JpaRepository<Member, Long> {
      */
     boolean existsByIdAndTestAccountIsTrue(long memberId);
 
+    /** 체험자 또는 가상 참가자인지. 글쓰기 차단에 쓴다(docs/33 5.1). */
+    boolean existsByIdAndDemoKindIsNotNull(long memberId);
+
+    /** 같은 기기의 만료 전 체험자. 다시 [체험하기]를 누르면 이 계정으로 들어간다(docs/33 5.1). */
+    @Query(value = """
+            SELECT * FROM members
+            WHERE demo_kind = 'VISITOR'
+              AND demo_device_id = :deviceId
+              AND demo_expires_at > :now
+              AND status IN ('PROFILE_REQUIRED', 'ACTIVE')
+            ORDER BY demo_expires_at DESC, id DESC
+            LIMIT 1
+            FOR UPDATE
+            """, nativeQuery = true)
+    Optional<Member> findLiveDemoVisitorByDeviceForUpdate(
+            @Param("deviceId") String deviceId,
+            @Param("now") java.time.OffsetDateTime now
+    );
+
+    /** 동시에 살아 있는 체험자 수. 동시 상한 판정에 쓴다. */
+    @Query(value = """
+            SELECT count(*) FROM members
+            WHERE demo_kind = 'VISITOR'
+              AND demo_expires_at > :now
+            """, nativeQuery = true)
+    long countLiveDemoVisitors(@Param("now") java.time.OffsetDateTime now);
+
     @Modifying
     @Query("""
             UPDATE Member member

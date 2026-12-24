@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { groupFestivalsByDisplayStatus } from './festival';
+import { getFestivalStatusLabel, groupFestivalsByDisplayStatus } from './festival';
 
 type Fixture = { id: number; status: 'ACTIVE' | 'ENDED'; eventStartDate: string | null; eventEndDate: string | null };
 
@@ -39,5 +39,13 @@ describe('groupFestivalsByDisplayStatus', () => {
     const groups = groupFestivalsByDisplayStatus([first, second], now);
 
     expect(groups.ended).toEqual([first, second]);
+  });
+});
+
+describe('getFestivalStatusLabel', () => {
+  it('끝난 축제는 탐색 필터와 같은 "진행 마감"으로 표시한다', () => {
+    expect(getFestivalStatusLabel({ status: 'ended', ddayLabel: '' })).toBe('진행 마감');
+    expect(getFestivalStatusLabel({ status: 'ongoing', ddayLabel: '' })).toBe('진행 중');
+    expect(getFestivalStatusLabel({ status: 'upcoming', ddayLabel: 'D-8' })).toBe('D-8');
   });
 });

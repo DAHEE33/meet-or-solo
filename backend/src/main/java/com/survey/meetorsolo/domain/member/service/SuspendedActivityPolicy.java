@@ -85,7 +85,10 @@ public class SuspendedActivityPolicy {
             // 알림 수신 설정. 본인 기기 설정이라 활동이 아니다. 특히 해지를 막으면 알림을
             // 끄고 싶어도 못 끄게 된다(docs/32 3.4).
             Rule.of("POST", "/api/members/me/push-subscriptions"),
-            Rule.of("DELETE", "/api/members/me/push-subscriptions")
+            Rule.of("DELETE", "/api/members/me/push-subscriptions"),
+            // 체험 계정의 [상태 초기화하기](docs/33 5.3). 체험자 본인의 매칭·체크인 상태만 되돌린다.
+            // 일반 회원은 서비스에서 거절되고, 체험 계정은 실제 사용자와 만나지 않는다.
+            Rule.of("POST", "/api/demo/reset")
     );
 
     private final AntPathMatcher matcher = new AntPathMatcher();

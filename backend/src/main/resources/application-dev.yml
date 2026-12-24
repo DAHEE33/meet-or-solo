@@ -16,6 +16,13 @@ logging:
   level:
     org.hibernate.SQL: debug
 
+server:
+  # dev도 운영처럼 nginx 뒤에 있다(infra/docker/docker-compose.dev.yml). 이 설정이 없으면
+  # 요청 IP가 항상 nginx 컨테이너 IP로 보여 체험 계정 IP 한도(app.demo)가 모든 사용자를
+  # 한 사람으로 센다. backend 8080은 compose network 안에만 노출되므로 header를 위조해 넣을
+  # 외부 경로는 nginx뿐이다.
+  forward-headers-strategy: framework
+
 app:
   festival:
     sync:

@@ -310,6 +310,19 @@ class ContentBookmarkCommentIntegrationTest {
     }
 
     @Test
+    void 위조된_쿠키로는_로그인이_필요한_요청이_여전히_401이다() throws Exception {
+        // 공개 조회만 비로그인으로 통과시키고, 내 정보·쓰기는 controller가 토큰을 다시 확인해 막는다.
+        var tampered = new jakarta.servlet.http.Cookie("access_token", "not-a-valid-jwt");
+
+        mockMvc.perform(get("/api/members/me/bookmarks").cookie(tampered))
+                .andExpect(status().isUnauthorized());
+        mockMvc.perform(put("/api/festivals/{id}/bookmark", FESTIVAL_ID).cookie(tampered)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"bookmarked\":true}"))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
     void 비로그인_engagement는_200이고_찜은_false다() throws Exception {
         insertComment(OTHER, "댓글 하나");
 
