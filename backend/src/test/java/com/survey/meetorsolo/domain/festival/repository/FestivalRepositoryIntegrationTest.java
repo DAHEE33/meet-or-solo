@@ -15,6 +15,7 @@ import org.springframework.boot.test.autoconfigure.jdbc.AutoConfigureTestDatabas
 import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.test.context.jdbc.Sql;
+import org.springframework.test.context.jdbc.SqlMergeMode;
 import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
@@ -78,6 +79,8 @@ class FestivalRepositoryIntegrationTest {
     }
 
     @Test
+    // 메서드의 @Sql은 기본으로 클래스 @Sql을 덮어쓴다. 합치지 않으면 클래스가 넣는 ENDED 축제가 없다.
+    @SqlMergeMode(SqlMergeMode.MergeMode.MERGE)
     @Sql(statements = {
             // 종료일이 지났지만 동기화 상태는 여전히 ACTIVE인 축제 — 공개 findVisibleFestivals에서는
             // 숨겨지지만(항상 eventEndDate >= today), 관리자 검색 findForAdmin에는 나와야 한다.
