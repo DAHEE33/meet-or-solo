@@ -479,6 +479,12 @@ export function CurrentGroupRoom({
 
       {canCancelParticipation && (
         <section className="flex flex-col gap-3 rounded-3xl bg-white p-5 shadow-[0_1px_8px_rgba(34,48,62,0.05)]">
+          {/* 나는 아직인데 다른 사람들은 이미 만났다. 오지 않을 거면 빨리 알려야 기다리지 않는다. */}
+          {!hasArrived && meetingHeld && (
+            <p className="text-center text-[13px] text-ink/60">
+              다른 참여자들은 이미 만났어요. 오기 어려우면 알려 주세요.
+            </p>
+          )}
           <details>
             <summary className={`cursor-pointer list-none rounded-2xl border border-coral px-4 py-3 text-center text-[15px] font-bold text-coral ${isSubmitting ? 'pointer-events-none opacity-50' : ''}`}>
               못 갈 것 같아요

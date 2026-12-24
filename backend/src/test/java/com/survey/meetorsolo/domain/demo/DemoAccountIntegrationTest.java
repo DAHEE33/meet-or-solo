@@ -73,13 +73,17 @@ import org.testcontainers.utility.DockerImageName;
         "spring.jpa.hibernate.ddl-auto=validate",
         "app.matching.scheduler.enabled=false",
         "app.matching.no-show-scheduler.enabled=false",
+        // 실제 관광공사 API로 동기화하면 fixture 축제가 종료(ENDED) 처리돼 체크인이 무효가 된다.
+        "app.festival.sync.enabled=false",
+        "app.tour-place.sync.enabled=false",
         "app.matching.scheduler.collect-window=10s",
         "app.matching.scheduler.matching-fixed-delay=2s",
         "app.demo.enabled=true",
         "app.demo.account-ttl=24h",
         "app.demo.create-limit-per-ip-per-hour=3",
         "app.demo.active-account-cap=4",
-        "app.demo.cleanup-fixed-delay=3600000"
+        "app.demo.cleanup-fixed-delay=3600000",
+        "app.demo.partner-scheduler.enabled=false"
 })
 @Testcontainers
 @Import(DemoAccountIntegrationTest.MutableClockConfiguration.class)

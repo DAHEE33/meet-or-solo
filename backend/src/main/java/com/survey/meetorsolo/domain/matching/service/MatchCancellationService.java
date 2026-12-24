@@ -59,7 +59,11 @@ public class MatchCancellationService {
         // 도착 버튼을 누른 것만으로 취소 페널티를 피할 수 있으면, 오고 있는 사람에 대한
         // 책임이 버튼 하나로 사라진다. 반대로 이미 만난 뒤라면 취소가 아니라 이탈이므로
         // MatchLeaveService가 맡는다. 두 경로는 겹치지 않는다.
-        if (continuationPolicy.meetingHeld(members)) {
+        //
+        // 막는 것은 "도착해서 이미 만난 사람"뿐이다. 다른 사람들끼리 만났어도 나는 아직 오지 않았다면
+        // 이탈이 아니라 참여 취소다. 먼저 나가기는 도착한 사람만 쓸 수 있으므로 여기서까지 막으면
+        // 마감까지 묶여 있다가 노쇼가 되고, 이미 만난 사람들은 오지 않을 사람을 기다린다.
+        if ("ARRIVED".equals(actor.getStatus()) && continuationPolicy.meetingHeld(members)) {
             throw new BusinessException(ErrorCode.MATCHING_CONFLICT,
                     "이미 만남이 시작돼 참여 취소 대신 먼저 나가기를 써야 합니다.");
         }
