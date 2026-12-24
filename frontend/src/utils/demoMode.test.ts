@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { demoLandingPath } from '../api/demo';
-import { formatDemoRemaining, showsDemoBanner } from './demoMode';
+import { formatDemoRemaining, markDemoResetDone, showsDemoBanner, takeDemoResetDone } from './demoMode';
 
 describe('formatDemoRemaining', () => {
   const now = new Date('2026-12-23T03:00:00Z');
@@ -40,5 +40,35 @@ describe('demoLandingPath', () => {
   it('프로필을 입력하기 전이면 입력부터, 입력했으면 홈에서 시작한다', () => {
     expect(demoLandingPath('PROFILE_REQUIRED')).toBe('/signup');
     expect(demoLandingPath('ACTIVE')).toBe('/');
+  });
+});
+
+describe('초기화 완료 안내 표시', () => {
+  const memoryStorage = () => {
+    const values = new Map<string, string>();
+    return {
+      getItem: (key: string) => values.get(key) ?? null,
+      setItem: (key: string, value: string) => void values.set(key, value),
+      removeItem: (key: string) => void values.delete(key),
+    };
+  };
+
+  it('초기화 뒤 한 번만 안내하고 새로고침하면 다시 안내하지 않는다', () => {
+    const storage = memoryStorage();
+    expect(takeDemoResetDone(storage)).toBe(false);
+    markDemoResetDone(storage);
+    expect(takeDemoResetDone(storage)).toBe(true);
+    expect(takeDemoResetDone(storage)).toBe(false);
+  });
+
+  it('저장소를 쓸 수 없어도 오류 없이 안내만 빠진다', () => {
+    const broken = {
+      getItem: () => { throw new Error('blocked'); },
+      setItem: () => { throw new Error('blocked'); },
+      removeItem: () => { throw new Error('blocked'); },
+    };
+    expect(() => markDemoResetDone(broken)).not.toThrow();
+    expect(takeDemoResetDone(broken)).toBe(false);
+    expect(takeDemoResetDone(null)).toBe(false);
   });
 });
