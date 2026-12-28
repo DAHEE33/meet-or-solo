@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { MemoryRouter } from 'react-router-dom';
 import { describe, expect, it } from 'vitest';
-import LoginPage from './LoginPage';
+import LoginPage, { LoginActions, socialClickAction } from './LoginPage';
 import AccountRestrictionNotice from '../components/common/AccountRestrictionNotice';
 import type { SanctionNotice } from '../api/types';
 
@@ -68,6 +68,40 @@ describe('LoginPage', () => {
     const html = page('?oauthError=account_restricted&reason=HARASSMENT&until=2026-09-15');
     expect(html).not.toContain('부적절한 언행');
     expect(html).not.toContain('2026-09-15');
+  });
+});
+
+describe('LoginActions', () => {
+  const noop = () => {};
+  const actions = (demoEnabled: boolean) => renderToStaticMarkup(
+    <LoginActions demoEnabled={demoEnabled} loadingProvider={null} onSocial={noop} onDemo={noop} />,
+  );
+
+  it('체험하기가 꺼져 있으면 지금처럼 소셜 로그인 버튼만 크게 보인다', () => {
+    const html = actions(false);
+    expect(html).toContain('카카오로 시작하기');
+    expect(html).toContain('네이버로 시작하기');
+    expect(html).not.toContain('체험하기');
+    expect(html).not.toContain('h-11');
+  });
+
+  it('체험하기가 켜져 있으면 [로그인 없이 체험하기]가 소셜 로그인보다 먼저 나온다', () => {
+    const html = actions(true);
+    expect(html).toContain('로그인 없이 체험하기');
+    expect(html).toContain('심사 기간에는 별도 로그인 없이 바로 이용할 수 있어요');
+    expect(html.indexOf('로그인 없이 체험하기')).toBeLessThan(html.indexOf('카카오로 시작하기'));
+  });
+
+  it('체험하기가 켜져 있어도 소셜 로그인 버튼은 숨기지 않는다', () => {
+    // 기능설명서가 카카오·네이버 로그인을 기능으로 소개한다. 숨기면 미구현으로 보인다.
+    const html = actions(true);
+    expect(html).toContain('카카오로 시작하기');
+    expect(html).toContain('네이버로 시작하기');
+  });
+
+  it('체험하기가 켜져 있을 때만 소셜 버튼이 안내를 먼저 띄운다', () => {
+    expect(socialClickAction(true)).toBe('notice');
+    expect(socialClickAction(false)).toBe('login');
   });
 });
 

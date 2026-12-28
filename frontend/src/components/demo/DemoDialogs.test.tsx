@@ -2,6 +2,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import DemoGuideDialog, { DEMO_GUIDE_ITEMS } from './DemoGuideDialog';
 import DemoResetDialog from './DemoResetDialog';
+import DemoLoginNoticeDialog, { DEMO_LOGIN_NOTICE_LINES } from './DemoLoginNoticeDialog';
 
 const noop = () => {};
 
@@ -37,6 +38,34 @@ describe('DemoGuideDialog', () => {
     );
     expect(markup).toContain('role="alert"');
     expect(markup).toContain('체험 계정이 모두 사용 중이에요.');
+  });
+});
+
+describe('DemoLoginNoticeDialog', () => {
+  const notice = (provider: 'kakao' | 'naver' | null) => renderToStaticMarkup(
+    <DemoLoginNoticeDialog provider={provider} onClose={noop} onStartDemo={noop} onContinue={noop} />,
+  );
+
+  it('소셜 버튼을 누르기 전에는 아무것도 그리지 않는다', () => {
+    expect(notice(null)).toBe('');
+  });
+
+  it('로그인 없이 체험하라고 안내하고 체험하기와 기존 회원 로그인을 고르게 한다', () => {
+    const markup = notice('kakao');
+    expect(markup).toContain('로그인 없이 바로 체험해 보세요');
+    DEMO_LOGIN_NOTICE_LINES.forEach((line) => expect(markup).toContain(line));
+    // 제출한 기능설명서의 표현과 맞춘다.
+    expect(markup).toContain('테스트 계정');
+    expect(markup).toContain('체크인·매칭·도착 인증');
+    expect(markup).toContain('체험하기');
+    expect(markup).toContain('이미 가입한 회원이에요');
+  });
+
+  it('소셜 로그인이 없는 기능처럼 보이지 않게 쓴다', () => {
+    const markup = notice('naver');
+    expect(markup).toContain('사전 등록된 계정만');
+    expect(markup).not.toContain('팀 테스트');
+    expect(markup).not.toContain('로그인할 수 없');
   });
 });
 
