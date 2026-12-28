@@ -8,10 +8,97 @@ import type { SanctionNotice } from '../api/types';
 import { getOAuthLoginPath, type OAuthProvider } from '../utils/oauth';
 import { demoApi, demoLandingPath } from '../api/demo';
 import DemoGuideDialog from '../components/demo/DemoGuideDialog';
+import DemoLoginNoticeDialog from '../components/demo/DemoLoginNoticeDialog';
 import { getOrCreateDemoDeviceId } from '../utils/demoDevice';
 
 /** 제재로 접근이 막혔을 때 서버가 붙이는 값. 사유·기간은 URL이 아니라 notice cookie로 온다. */
 const RESTRICTED_ERROR = 'account_restricted';
+
+/** 소셜 버튼을 눌렀을 때 바로 로그인할지, 체험하기 안내를 먼저 띄울지 정한다. */
+export function socialClickAction(demoEnabled: boolean): 'notice' | 'login' {
+  return demoEnabled ? 'notice' : 'login';
+}
+
+type LoginActionsProps = {
+  demoEnabled: boolean;
+  loadingProvider: OAuthProvider | null;
+  onSocial: (provider: OAuthProvider) => void;
+  onDemo: () => void;
+};
+
+/**
+ * 로그인 버튼 묶음. 체험하기가 켜진 심사 기간에는 [로그인 없이 체험하기]를 맨 위에 크게 두고
+ * 소셜 로그인은 아래에 작게 남긴다(docs/33 5.1). 기능설명서가 소셜 로그인을 기능으로 소개하므로 숨기지 않는다.
+ */
+export function LoginActions({ demoEnabled, loadingProvider, onSocial, onDemo }: LoginActionsProps) {
+  const busy = loadingProvider !== null;
+  const kakaoLabel = loadingProvider === 'kakao' ? '카카오로 이동 중...' : '카카오로 시작하기';
+  const naverLabel = loadingProvider === 'naver' ? '네이버로 이동 중...' : '네이버로 시작하기';
+
+  if (!demoEnabled) {
+    return (
+      <>
+        <button
+          type="button"
+          onClick={() => onSocial('kakao')}
+          disabled={busy}
+          aria-label="카카오로 로그인"
+          className="h-14 w-full rounded-2xl bg-[#FEE500] px-5 text-[15px] font-bold text-black transition-transform active:scale-[0.99]"
+        >
+          {kakaoLabel}
+        </button>
+        <button
+          type="button"
+          onClick={() => onSocial('naver')}
+          disabled={busy}
+          aria-label="네이버로 로그인"
+          className="h-14 w-full rounded-2xl bg-[#03C75A] px-5 text-[15px] font-bold text-white transition-transform active:scale-[0.99] disabled:opacity-70"
+        >
+          {naverLabel}
+        </button>
+      </>
+    );
+  }
+
+  return (
+    <>
+      <button
+        type="button"
+        onClick={onDemo}
+        disabled={busy}
+        className="h-14 w-full rounded-2xl bg-coral px-5 text-[16px] font-bold text-white transition-transform active:scale-[0.99] disabled:opacity-70"
+      >
+        로그인 없이 체험하기
+      </button>
+      <p className="text-center text-[13px] text-ink/55">심사 기간에는 별도 로그인 없이 바로 이용할 수 있어요</p>
+      <div className="mt-4 flex items-center gap-3 text-xs text-ink/40" aria-hidden="true">
+        <span className="h-px flex-1 bg-ink/10" />
+        또는
+        <span className="h-px flex-1 bg-ink/10" />
+      </div>
+      <div className="flex gap-2">
+        <button
+          type="button"
+          onClick={() => onSocial('kakao')}
+          disabled={busy}
+          aria-label="카카오로 로그인"
+          className="h-11 flex-1 rounded-xl bg-[#FEE500] px-3 text-[13px] font-bold text-black transition-transform active:scale-[0.99]"
+        >
+          {kakaoLabel}
+        </button>
+        <button
+          type="button"
+          onClick={() => onSocial('naver')}
+          disabled={busy}
+          aria-label="네이버로 로그인"
+          className="h-11 flex-1 rounded-xl bg-[#03C75A] px-3 text-[13px] font-bold text-white transition-transform active:scale-[0.99] disabled:opacity-70"
+        >
+          {naverLabel}
+        </button>
+      </div>
+    </>
+  );
+}
 
 export default function LoginPage() {
   const [searchParams] = useSearchParams();
@@ -23,6 +110,7 @@ export default function LoginPage() {
   const [demoGuideOpen, setDemoGuideOpen] = useState(false);
   const [demoStarting, setDemoStarting] = useState(false);
   const [demoError, setDemoError] = useState<string | null>(null);
+  const [noticeProvider, setNoticeProvider] = useState<OAuthProvider | null>(null);
 
   useEffect(() => {
     const resetLoadingProvider = () => setLoadingProvider(null);
@@ -73,6 +161,12 @@ export default function LoginPage() {
     window.location.href = getOAuthLoginPath(provider);
   };
 
+  // 체험하기가 켜진 동안 소셜 로그인은 사전 등록된 계정만 통과하므로 먼저 체험하기를 안내한다.
+  const handleSocial = (provider: OAuthProvider) => {
+    if (socialClickAction(demoEnabled) === 'notice') setNoticeProvider(provider);
+    else handleLogin(provider);
+  };
+
   return (
     <MobileLayout showTabBar={false}>
       <main className="flex min-h-screen flex-col justify-center px-6 pb-12 pt-10">
@@ -108,34 +202,12 @@ export default function LoginPage() {
                   제재된 계정은 다시 로그인해도 같은 화면으로 돌아온다. 버튼을 남겨두면 사용자가
                   재시도만 반복하므로 제재 안내에서는 로그인 버튼을 감춘다.
                 */}
-                <button
-                  type="button"
-                  onClick={() => handleLogin('kakao')}
-                  disabled={loadingProvider !== null}
-                  aria-label="카카오로 로그인"
-                  className="h-14 w-full rounded-2xl bg-[#FEE500] px-5 text-[15px] font-bold text-black transition-transform active:scale-[0.99]"
-                >
-                  {loadingProvider === 'kakao' ? '카카오로 이동 중...' : '카카오로 시작하기'}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleLogin('naver')}
-                  disabled={loadingProvider !== null}
-                  aria-label="네이버로 로그인"
-                  className="h-14 w-full rounded-2xl bg-[#03C75A] px-5 text-[15px] font-bold text-white transition-transform active:scale-[0.99] disabled:opacity-70"
-                >
-                  {loadingProvider === 'naver' ? '네이버로 이동 중...' : '네이버로 시작하기'}
-                </button>
-                {demoEnabled && (
-                  <button
-                    type="button"
-                    onClick={() => setDemoGuideOpen(true)}
-                    disabled={loadingProvider !== null}
-                    className="h-14 w-full rounded-2xl border border-ink/15 bg-white px-5 text-[15px] font-bold text-ink transition-transform active:scale-[0.99]"
-                  >
-                    체험하기
-                  </button>
-                )}
+                <LoginActions
+                  demoEnabled={demoEnabled}
+                  loadingProvider={loadingProvider}
+                  onSocial={handleSocial}
+                  onDemo={() => setDemoGuideOpen(true)}
+                />
               </>
             )}
         </div>
@@ -146,6 +218,18 @@ export default function LoginPage() {
           </p>
         )}
       </main>
+      <DemoLoginNoticeDialog
+        provider={noticeProvider}
+        onClose={() => setNoticeProvider(null)}
+        onStartDemo={() => {
+          setNoticeProvider(null);
+          setDemoGuideOpen(true);
+        }}
+        onContinue={(provider) => {
+          setNoticeProvider(null);
+          handleLogin(provider);
+        }}
+      />
       <DemoGuideDialog
         open={demoGuideOpen}
         onClose={() => setDemoGuideOpen(false)}
